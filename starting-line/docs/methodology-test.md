@@ -1,5 +1,7 @@
 # Starting Line against product management methods: assessment
 
+> **Status.** This is the assessment as first written. Since then the gaps in section 4 (items 1 to 17) and the departures in section 3 marked as mistakes or carrying a suggested addition have been addressed in the app; see `app/README-internals.md` for what changed. Nothing has yet been run against a real Claude model or used by a working product manager.
+
 ## 1. Verdict
 
 The concepts stand up well. Where Starting Line overlaps with the established methods, it mostly agrees with them and is often more concrete, and none of the eight method families contradicted the core of either route. Its distinctive ground (taking over without authority, inherited promises, and a stated basis for every line) is ground the methods largely leave empty.

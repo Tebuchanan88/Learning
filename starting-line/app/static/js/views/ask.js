@@ -8,8 +8,11 @@ function chatNode(c) {
   return h("article", { class: "card", data: { chat: c.id } }, h("div", { class: "stack tight" }, h("span", { class: "eyebrow", text: "You asked · " + fmtDate(c.created_at) }), h("h3", { text: c.question })),
     c.covered && c.answer.length
       ? h("div", {}, c.answer.map(line => h("div", { class: "dline" }, h("p", { class: "text", text: line.text }), refsRow(line, { shown: true }))))
-      : h("p", {}, h("span", { class: "gap", text: "Your material does not cover this." }), " Nothing was made up to fill the gap. If someone could answer it, that is a question for a conversation."),
-    c.removed_count ? provenance(c.removed_count, c.context_note, "sentence") : h("p", { class: "small muted", text: "What was read: " + c.context_note }));
+      : c.matched === false
+        ? h("p", { class: "empty-answer" }, h("span", { class: "gap", text: "Nothing in what you have loaded matches the words of your question." }), " The search looks for the words themselves, so try it again in the words your documents and answers would use. Nothing was made up to fill the gap.")
+        : h("p", { class: "empty-answer" }, h("span", { class: "gap", text: "Passages matched the words of your question, but none of them answers it." }), " Try it in other words. Nothing was made up to fill the gap. If someone could answer it, that is a question for a conversation."),
+    c.removed_count ? provenance(c.removed_count, c.context_note, "sentence", c.review && c.review.sentence)
+      : [c.review && c.review.sentence ? h("p", { class: "small review-note", text: c.review.sentence }) : null, h("p", { class: "small muted", text: "What was read: " + c.context_note })]);
 }
 
 export async function viewAsk() {
@@ -30,7 +33,7 @@ export async function viewAsk() {
     claudeReady() ? h("div", { class: "row" }, btn) : claudeNote());
   return [
     h("section", { class: "stack" }, h("span", { class: "eyebrow", text: "Ask" }), h("h1", { text: "Ask your material a question." }),
-      h("p", { class: "lede", text: "The answer is built only from what you loaded and what you wrote. Select a source under any line to read the passage it came from. If the material does not cover it, it says so." })),
+      h("p", { class: "lede", text: "The answer is built only from what you loaded and what you wrote. Select a source under any line to read the passage it came from. If nothing you loaded matches the words of your question, it says so." })),
     form, list, empty,
   ];
 }

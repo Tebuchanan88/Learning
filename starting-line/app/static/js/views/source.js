@@ -1,7 +1,8 @@
 // One source: its text with the marked lines highlighted, what was and was not read, and the lines themselves.
 import { get, del, patch } from "../api.js";
 import { h, fmtDate, act, errorLine, toast } from "../dom.js";
-import { SOURCE_KIND, quoteCard, kindTag, claudeNote } from "../parts.js";
+import { SOURCE_KIND, quoteCard, kindTag, claudeNote, maker, titleDate } from "../parts.js";
+import { route, seatName } from "../state.js";
 import { statusWords, readControls } from "./library.js";
 
 export async function viewSource(ctx) {
@@ -49,7 +50,11 @@ export async function viewSource(ctx) {
   } });
   const confirm = h("div", { class: "row", hidden: true }, h("span", { class: "small", text: "This removes the text, every line marked in it and any disagreement that rests on them." }));
   const reallyBtn = h("button", { class: "btn small danger", type: "button", text: "Remove it" });
-  reallyBtn.addEventListener("click", () => act(reallyBtn, "Removing…", async () => { await del("/sources/" + s.id); ctx.go("library"); }, err));
+  reallyBtn.addEventListener("click", () => act(reallyBtn, "Removing…", async () => {
+    const out = await del("/sources/" + s.id);
+    ctx.go("library");
+    if (out && out.note) toast("The source was removed. " + out.note, 30000);  // what deleting could not do this time
+  }, err));
   confirm.append(reallyBtn, h("button", { class: "link small plain", type: "button", text: "Keep it", onclick: () => { confirm.hidden = true; } }));
   const removeBtn = h("button", { class: "link small plain", type: "button", text: "Remove this source", onclick: () => { confirm.hidden = false; reallyBtn.focus(); } });
 
@@ -61,10 +66,15 @@ export async function viewSource(ctx) {
   const list = s.statements;
   const filed = list.filter(st => st.item_ids.length || st.status === "dismissed"), unfiled = list.filter(st => !st.item_ids.length && st.status !== "dismissed");
   const cards = rows => h("div", { class: "quotes" }, rows.map(st => quoteCard(st, { showItems: true, onChange: () => ctx.refresh() })));
+  // A debrief is the PM's own notes: it has no author. The seat says who the conversation was with.
+  const conv = s.seat_id ? route().conversations.find(c => c.id === s.seat_id) : null;
+  const withWhom = conv ? (seatName(conv) ? seatName(conv) + " (" + conv.who + ")" : conv.who) : "";
+  const kindWords = s.seat_id ? "Your notes of a conversation" + (withWhom ? " with " + withWhom : "") : SOURCE_KIND[s.kind];
   const badChunks = s.chunks.filter(c => c.status === "failed" && c.error);
   return [
     h("p", {}, h("a", { class: "link", href: "#library", text: "Back to the library" })),
-    h("section", { class: "stack" }, h("span", { class: "eyebrow", text: [SOURCE_KIND[s.kind], s.author, fmtDate(s.occurred_on)].filter(Boolean).join(" · ") }), h("h1", { text: s.title }),
+    h("section", { class: "stack" }, h("span", { class: "eyebrow", text: [kindWords, s.author, titleDate(s.title, fmtDate(s.occurred_on)) === s.title ? "" : fmtDate(s.occurred_on)].filter(Boolean).join(" · ") }), h("h1", { text: s.title }),
+      s.seat_id ? h("p", { class: "small muted", id: "debrief-note", text: "You wrote this, so a line marked here is what you noted they said, not their own writing. The headings are the app\u2019s prompts; no line is marked on them. What surprised you is kept in your notes for the seat, not here." }) : null,
       h("p", { class: s.status === "failed" ? "warnbox" : "", id: "source-status", data: { status: s.status }, text: statusWords(s) }),
       s.status === "failed" || s.status === "read" ? null : h("p", { class: "small muted", text: s.read_extent }),
       badChunks.map(c => h("p", { class: "small muted", text: `Part ${c.idx + 1} (characters ${c.start + 1} to ${c.end}): ${c.error}` })),
@@ -75,7 +85,7 @@ export async function viewSource(ctx) {
       s.filename ? h("p", { class: "small muted", text: "From the file " + s.filename + ". Only its text is kept." }) : null,
       claudeNote(), err, h("div", { class: "row" }, readBtn, s.status === "reading" ? null : removeBtn), readRest, confirm),
     h("section", { class: "stack" }, h("h3", { text: "The text" }),
-      list.length ? h("p", { class: "small muted", text: "Underlined lines are the ones Claude marked. Each is here word for word; select one to see what was done with it." })
+      list.length ? h("p", { class: "small muted", text: "Underlined lines are the ones " + maker(s.read_note || "") + " marked. Each is here word for word; select one to see what was done with it." })
         : h("p", { class: "small" }, h("span", { class: "gap", text: s.status === "read" ? "Nothing was marked in this text." : "Nothing is marked yet." }), s.status === "pending" ? " It has not been read." : ""),
       text),
     unfiled.length ? h("section", { class: "stack", id: "unfiled" }, h("h3", { text: "Marked, but not filed against a question" }),

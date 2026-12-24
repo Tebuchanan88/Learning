@@ -14,11 +14,12 @@ def _shape(row: dict | None) -> dict | None:
     return row
 
 
-def add(conn: sqlite3.Connection, question: str, answer: list[dict], *, removed_count: int = 0, context_note: str = "") -> dict:
-    """`answer` is [{text, refs}] after reference validation."""
+def add(conn: sqlite3.Connection, question: str, answer: list[dict], *, removed_count: int = 0, context_note: str = "", matched: bool = True) -> dict:
+    """`answer` is [{text, refs}] after reference validation. `matched` is False when the search
+    found nothing for the words of the question, so nothing was sent to Claude."""
     cur = conn.execute(
-        "INSERT INTO chats (question, answer, removed_count, context_note, created_at) VALUES (?, ?, ?, ?, ?)",
-        (question, json.dumps(answer), removed_count, context_note, clock.now()),
+        "INSERT INTO chats (question, answer, removed_count, context_note, created_at, matched) VALUES (?, ?, ?, ?, ?, ?)",
+        (question, json.dumps(answer), removed_count, context_note, clock.now(), int(matched)),
     )
     return _shape(one(conn.execute("SELECT * FROM chats WHERE id = ?", (cur.lastrowid,))))
 

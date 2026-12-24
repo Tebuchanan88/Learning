@@ -83,23 +83,31 @@ def test_a_crash_is_answered_in_the_one_shape_with_security_headers(client, monk
     assert r.headers["X-Content-Type-Options"] == "nosniff" and "frame-ancestors 'none'" in r.headers["Content-Security-Policy"]
 
 
-def test_login_is_throttled(make_client):
+def test_wrong_passwords_are_slowed_and_the_right_one_never_waits(make_client):
     c = make_client(password="pw")
+    waits = []
+
+    async def no_sleep(seconds):
+        waits.append(seconds)
+    c.app.state.throttle.sleep = no_sleep
     for _ in range(security.MAX_FAILURES):
-        assert c.post("/api/login", json={"password": "x"}).status_code == 401
-    r = c.post("/api/login", json={"password": "pw"})
-    assert r.status_code == 429
-    assert r.json()["error"]["code"] == "too_many_attempts"
-    assert int(r.headers["retry-after"]) > 0
+        r = c.post("/api/login", json={"password": "x"})
+        assert r.status_code == 401 and r.json()["error"]["message"] == "That password is not right."
+    assert waits == []  # the first few are answered at once
+    r = c.post("/api/login", json={"password": "x"})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "wrong_password" and "held back" in r.json()["error"]["message"]
+    c.post("/api/login", json={"password": "x"})
+    assert waits == [2, 4]
+    # the right password is checked and accepted at once, however many wrong ones came before it
+    assert c.post("/api/login", json={"password": "pw"}).status_code == 200
+    assert waits == [2, 4] and c.get("/api/workspace").status_code == 200
 
 
 def test_throttle_forgets_after_the_window():
     t = security.Throttle(max_failures=2, window=60)
-    t.failed("a", now=1000)
-    t.failed("a", now=1001)
-    assert t.wait_seconds("a", now=1002) > 0
-    assert t.wait_seconds("b", now=1002) == 0
-    assert t.wait_seconds("a", now=1062) == 0
+    assert [t.failed("a", now=1000), t.failed("a", now=1001), t.failed("a", now=1002), t.failed("a", now=1003)] == [0, 0, 2, 4]
+    assert t.failed("b", now=1003) == 0  # another address has its own free tries
+    assert t.failed("a", now=1070) == 0  # the window has passed
 
 
 def test_mutations_need_the_header_and_a_json_body(make_client):

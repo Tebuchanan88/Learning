@@ -12,18 +12,27 @@ import re
 import pydantic
 
 from . import schemas
-from .llm import LLM, Call
+from .llm import LLM, STAND_IN, Call, Served
 
 _NAME = re.compile(r"\b[A-Z][a-z]+ [A-Z][a-z]+\b")
 _NEG = re.compile(r"\b(not|never|no longer|won't|cannot)\b", re.I)
 _WHEN = re.compile(r"\b(?:by|until|before|in) (?:the )?(?:January|February|March|April|May|June|July|August|September|October|November|December)\b")
 _KINDS = [
     ("question", re.compile(r"\?\s*$")),
+    ("opinion", re.compile(r"\b(would (definitely|certainly|love|happily)|sounds (great|good)|looks great)\b", re.I)),  # a compliment or a promise in passing
     ("commitment", re.compile(r"\b(promised|we will|i will|will deliver|committed|ships)\b", re.I)),
     ("decision", re.compile(r"\b(decided|agreed|is to be|signed off)\b", re.I)),
     ("request", re.compile(r"\b(asked for|please|can you|could you|needs? us to)\b", re.I)),
     ("risk", re.compile(r"\b(risk|worried|concern|not realistic|may slip)\b", re.I)),
     ("opinion", re.compile(r"\b(thinks?|believes?|feels?|in my view)\b", re.I)),
+]
+
+
+_QUESTION_PROBLEMS = [
+    ("leading", re.compile(r"^(don't|doesn't|wouldn't|isn't|aren't|do you agree)\b|, right\?|\bsound right\b", re.I)),
+    ("hypothetical", re.compile(r"\b(would you|if we|if you could|if it had)\b", re.I)),
+    ("future", re.compile(r"\b(will you|will your|going to|next (week|month|quarter|year))\b", re.I)),
+    ("opinion", re.compile(r"\b(do you (think|like|feel)|what do you think|how do you feel)\b", re.I)),
 ]
 
 
@@ -48,9 +57,14 @@ def _short(text: str, words: int = 8) -> str:
 
 class FakeLLM(LLM):
     name = "fake"
+    stand_in = True
 
     def run(self, call: Call, model: str) -> pydantic.BaseModel:
         return getattr(self, "_" + call.job)(call.payload)
+
+    def run_served(self, call: Call, model: str) -> tuple[pydantic.BaseModel, Served]:
+        # Whatever model is configured, none was used: the record says the stand-in, never a Claude model's name.
+        return self.run(call, model), Served(STAND_IN, stand_in=True)
 
     def _read(self, p: dict) -> schemas.ReadOut:
         found = []
@@ -81,6 +95,15 @@ class FakeLLM(LLM):
         if vague:
             out.append(schemas.AnswerQuestion(question="How would you put a figure or a date on this?", quoted=vague.group(0)))
         return schemas.QuestionsOut(questions=out)
+
+    def _question_check(self, p: dict) -> schemas.QuestionCheckOut:
+        comments = []
+        for q in p["questions"]:
+            for problem, pattern in _QUESTION_PROBLEMS:
+                if pattern.search(q):
+                    comments.append(schemas.QuestionComment(quoted=q, problem=problem, reworded="When did this last happen, and what did you do then?"))
+                    break
+        return schemas.QuestionCheckOut(comments=comments)
 
     def _request(self, p: dict) -> schemas.RequestOut:
         topic = (p.get("topics") or ["the product"])[0].rstrip("?.")
@@ -120,7 +143,9 @@ class FakeLLM(LLM):
 
         def items(pick):
             return [item(e) for e in p["entries"] if pick(e)][:5]
-        chosen = [item(e, "Your direction says") for e in p["entries"] if e["type"] == "direction" and e.get("section") == "will_do"][:3]
+        # Sentences of the direction about what will be done and what is in the way. The server shows an item that cites
+        # only a sentence which itself repeats a commitment as inherited, so both groups can turn up under Next.
+        chosen = [item(e, "Your direction says") for e in p["entries"] if e["type"] == "direction" and e.get("section") in ("will_do", "in_the_way")][:4]
         return schemas.RoadmapOut(
             now=items(lambda e: e.get("kind") == "commitment"),
             next=chosen + items(lambda e: e.get("kind") in ("decision", "request") or e["type"] == "answer"),

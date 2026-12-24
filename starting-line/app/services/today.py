@@ -7,7 +7,7 @@ from datetime import date, timedelta
 
 from .. import clock, content
 from ..db import rows
-from ..store import answers, conflicts, distillations, events, sources, statements, workspace
+from ..store import answers, conflicts, decisions, distillations, events, sources, statements, workspace
 from . import changes
 
 DUE_SOON_DAYS = 7
@@ -95,18 +95,40 @@ def attention(conn: sqlite3.Connection, route_id: str) -> list[dict]:
                     "sentence": "Your documents have lines on other questions you have not answered too. The route marks each one."})
 
     today = clock.today()
+    soon = (today + timedelta(days=DUE_SOON_DAYS)).isoformat()
+
+    def when_due(day: str, verb: str = "due") -> tuple[int, str]:
+        days = (date.fromisoformat(day) - today).days
+        return days, (f"is {verb} today" if days == 0 else f"is {verb} tomorrow" if days == 1 else f"is {verb} on {clock.plain_date(day)}" if days > 1
+                      else f"was {verb} on {clock.plain_date(day)}")
+
     due = rows(conn.execute(
         """SELECT s.id, s.quote, s.due_on, s.kind, src.title FROM statements s JOIN sources src ON src.id = s.source_id
-           WHERE s.kind IN ('commitment', 'request') AND s.status <> 'dismissed' AND s.outcome = ''
+           WHERE s.kind IN ('commitment', 'request', 'decision') AND s.status <> 'dismissed' AND s.outcome = ''
              AND s.due_on IS NOT NULL AND s.due_on <= ?
-           ORDER BY s.due_on, s.id""", ((today + timedelta(days=DUE_SOON_DAYS)).isoformat(),)))
+           ORDER BY s.due_on, s.id""", (soon,)))
     for row in due:
-        days = (date.fromisoformat(row["due_on"]) - today).days
-        when = "is due today" if days == 0 else "is due tomorrow" if days == 1 else f"is due on {clock.plain_date(row['due_on'])}" if days > 1 \
-            else f"was due on {clock.plain_date(row['due_on'])}"
+        # A decision has no due date: the date on it is the day the PM set to look at it again.
+        days, when = when_due(row["due_on"], "to be looked at again" if row["kind"] == "decision" else "due")
         after = " Say in the ledger how it turned out." if days < 0 else ""
         out.append({"kind": f"{row['kind']}_due", "link": "#ledger", "date": row["due_on"],
                     "sentence": f"A {row['kind']} {when}: \u201c{_short(row['quote'])}\u201d (from \u201c{row['title']}\u201d).{after}"})
+
+    # The PM's own decisions: one sentence when the day they set to look again has come, until they say how it turned out.
+    for d in decisions.to_look_at(conn, today.isoformat()):
+        days = (date.fromisoformat(d["look_again_on"]) - today).days
+        set_for = "today" if days == 0 else clock.plain_date(d["look_again_on"])
+        out.append({"kind": "decision_look_again", "link": "#ledger", "date": d["look_again_on"],
+                    "sentence": f"You decided on {clock.plain_date(d['decided_on'])}: \u201c{_short(d['text'])}\u201d You set {set_for} to look at it again. Say in the ledger how it turned out."})
+
+    # What must be true: a line of the PM's own answer whose test falls due.
+    for b in decisions.beliefs_due(conn, route_id, soon):
+        days, when = when_due(b["due_on"])
+        after = " Say in the ledger how it turned out." if days <= 0 else ""
+        # The PM reworded or removed the line since: say so, and the ledger offers to move the date.
+        gone = "" if b["in_answer"] else " This line is no longer in your answer. The ledger keeps its date and can move it to the line that replaced it."
+        out.append({"kind": "belief_due", "link": "#ledger", "date": b["due_on"],
+                    "sentence": f"The test of something you said must be true {when}: \u201c{_short(b['text'])}\u201d{after}{gone}"})
 
     for kind in distillations.KINDS:
         adopted = distillations.latest_adopted(conn, kind)
@@ -128,7 +150,22 @@ def attention(conn: sqlite3.Connection, route_id: str) -> list[dict]:
     for s in sources.all(conn):
         if s["status"] == "pending":
             out.append({"kind": "source_unread", "sentence": f"\u201c{s['title']}\u201d has been added but not read yet.", "link": f"#library/{s['id']}"})
-    return out
+    return sorted(out, key=lambda a: _rank(a, today.isoformat()))  # stable: within a rank the order above stands
+
+
+# Kinds that carry a day the PM set or a document gave.
+_DATED = {"commitment_due", "request_due", "decision_due", "decision_look_again", "belief_due"}
+
+
+def _rank(entry: dict, today: str) -> int:
+    """The order Today says things in: what has a day on it that has come or passed, then what
+    stands in the way of reading and what disagrees, then days that are coming, then the rest
+    (lines to look at, a version that has fallen behind, a source not read), which keep no day."""
+    if entry["kind"] in _DATED:
+        return 0 if entry["date"] <= today else 2
+    if entry["kind"] in ("source_failed", "conflict"):
+        return 1
+    return 3
 
 
 def build(conn: sqlite3.Connection) -> dict:

@@ -56,9 +56,10 @@ def test_attention_is_sentences_computed_from_the_record(started, conn):
     conflicts.add(conn, "A1.1", made[0], b_answer_item_id="A1.1")
     statements.update(conn, made[1], due_on=(clock.today()).isoformat())
     t = started.get("/api/today").json()
-    assert [a["kind"] for a in t["attention"]] == ["conflict", "new_statements", "unanswered_lines", "unanswered_lines", "commitment_due"]
-    assert "disagrees with your answer" in t["attention"][0]["sentence"] and "Who could settle this?" in t["attention"][0]["sentence"]
-    assert "is due today" in t["attention"][4]["sentence"] and t["attention"][4]["link"] == "#ledger"
+    # what has a day on it that has come is said first, then the disagreement, then the lines to look at
+    assert [a["kind"] for a in t["attention"]] == ["commitment_due", "conflict", "new_statements", "unanswered_lines", "unanswered_lines"]
+    assert "disagrees with your answer" in t["attention"][1]["sentence"] and "Who could settle this?" in t["attention"][1]["sentence"]
+    assert "is due today" in t["attention"][0]["sentence"] and t["attention"][0]["link"] == "#ledger"
 
     # The PM deals with each: changes the answer, settles the conflict, moves the date out, dismisses nothing.
     clock.advance(minutes=20)

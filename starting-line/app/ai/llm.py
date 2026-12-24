@@ -44,22 +44,37 @@ class Call:
     max_tokens: int = 32000
 
 
+STAND_IN = "the stand-in"  # what is recorded as the model when FakeLLM did the work
+STAND_IN_NOTE = "This was made by the stand-in (STARTING_LINE_FAKE_LLM=1), not by Claude: it is built from your text by fixed rules."
+
+
 @dataclass
 class Served:
     """Which model wrote a reply. `fallback` is True when the model asked for declined the
-    request and the API ran it on another one."""
+    request and the API ran it on another one. `stand_in` is True when no model wrote it:
+    the stand-in did, and nothing may then carry a Claude model's name."""
     model: str
     fallback: bool = False
+    stand_in: bool = False
 
     def note(self, asked: str) -> str:
-        """A sentence for the PM when a different model did the work, else ''."""
+        """A sentence for the PM when something other than the model asked for did the work, else ''."""
+        if self.stand_in:
+            return STAND_IN_NOTE
         if not self.fallback and self.model == asked:
             return ""
         return f"{asked} declined this request, so it was done by {self.model}." if self.fallback else f"This was done by {self.model}."
 
 
+def maker(by) -> str:
+    """Who to name in a sentence about work done or to be done: "Claude", or "the stand-in" when
+    `by` (an LLM, or the Served record of a reply) is the stand-in. The stand-in never passes as Claude."""
+    return STAND_IN if getattr(by, "stand_in", False) else "Claude"
+
+
 class LLM:
     name = "none"
+    stand_in = False  # True for the stand-in, which is not a model
 
     def run(self, call: Call, model: str) -> pydantic.BaseModel:  # pragma: no cover - interface
         raise NotImplementedError

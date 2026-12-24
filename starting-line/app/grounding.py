@@ -21,8 +21,15 @@ import sqlite3
 MIN_QUOTE_CHARS = 10
 CHUNK_TARGET = 12_000
 CHUNK_OVERLAP = 400
+# How far from a quote a speaker's name may be written and still count as said by them, when it
+# is not in the quote's own paragraph: this many characters before the quote or after it.
+SPEAKER_WINDOW = 200
 # The sections of a direction, in the order its sentences are numbered for citing (ai/validate.SECTIONS is this).
 DIRECTION_SECTIONS = ("value", "in_the_way", "will_do", "will_not_do", "change_my_mind")
+# A line that lists who was at a meeting. A name on it says the person was there, not that they said any given line.
+_ROLL_CALL = re.compile(r"[ \t]*(?:attendees|attending|present|participants|in attendance|invitees|apologies|cc|to)[ \t]*:", re.IGNORECASE)
+# Straight after a name inside a passage: a colon or a word of saying makes that person the one speaking.
+_SAYS = re.compile(r"\s*(?::|,?\s*(?:said|says|asked|asks|wrote|writes|replied|promised|agreed|confirmed|told|explained|added|noted|stated|thinks|believes|wants)\b)", re.IGNORECASE)
 BASIS_ORDER = ["guess", "told", "seen", "document", "direction"]
 
 
@@ -91,6 +98,36 @@ class SourceText:
             return None
         match = re.search(r"(?<!\w)" + re.escape(needle) + r"(?!\w)", self.norm)
         return match.group(0) if match else None
+
+    def name_near(self, name: str, span: tuple[int, int], window: int = SPEAKER_WINDOW) -> str | None:
+        """The name as written if it appears, as whole words, near the passage at `span`
+        (offsets into the original text), else None. Near means: in the same paragraph or turn
+        as the passage (the text around it up to the nearest blank line on each side), or
+        within `window` characters before its start or after its end. A name written only
+        somewhere else in the source does not make that person the speaker of this passage.
+        Nor does a name written only inside the passage itself, unless the passage opens with it
+        or it is followed there by a colon or a word of saying ("Anna Lee said ..."): someone who
+        is spoken about is not the one speaking. Nor does a name written only on a line that
+        lists who was there ("Attendees: ...")."""
+        words = (name or "").split()
+        if not words or len(" ".join(words)) < 2 or len(" ".join(words)) > 120:
+            return None
+        start, end = span
+        before = [m.end() for m in re.finditer(r"\n[ \t]*\n", self.text[:start])]
+        after = re.search(r"\n[ \t]*\n", self.text[end:])
+        lo = min(before[-1] if before else 0, max(0, start - window))
+        hi = max(end + after.start() if after else len(self.text), min(len(self.text), end + window))
+        pattern = re.compile(r"(?<!\w)" + r"\s+".join(re.escape(w) for w in words) + r"(?!\w)")
+        for match in pattern.finditer(self.text, lo, hi):
+            at = match.start()
+            if start <= at and match.end() <= end and not (self.text[start:at].strip() == "" or _SAYS.match(self.text, match.end())):
+                continue  # inside the passage and not leading it ("We told Anna Lee ..."): spoken about, not speaking
+            line_start = self.text.rfind("\n", 0, at) + 1
+            line_end = self.text.find("\n", at)
+            if _ROLL_CALL.match(self.text, line_start) and not (line_start <= start < (line_end if line_end >= 0 else len(self.text))):
+                continue  # on a line that lists who was there, and the passage is not on that line
+            return " ".join(match.group(0).split())
+        return None
 
     def has_phrase(self, phrase: str) -> bool:
         """True if a short phrase (a speaker, a date as written) is in the source."""
@@ -164,7 +201,7 @@ def parse_ref(ref: str) -> tuple[str, str | int | tuple[int, int]] | None:
 
 def direction_sentence(conn: sqlite3.Connection, where: tuple[int, int]) -> dict | None:
     """The sentence a direction reference points at: {distillation_id, version, adopted_at,
-    section, text}. Only an adopted direction can be cited: it is a record and does not change."""
+    section, text, refs}. `refs` is what that sentence itself cites. Only an adopted direction can be cited: it is a record and does not change."""
     row = conn.execute("SELECT id, version, adopted_at, content FROM distillations WHERE id = ? AND kind = 'direction' AND status = 'adopted'",
                        (where[0],)).fetchone()
     if not row:
@@ -175,7 +212,8 @@ def direction_sentence(conn: sqlite3.Connection, where: tuple[int, int]) -> dict
         for line in sections.get(name, []):
             n += 1
             if n == where[1]:
-                return {"distillation_id": row["id"], "version": row["version"], "adopted_at": row["adopted_at"], "section": name, "text": line.get("text", "")}
+                return {"distillation_id": row["id"], "version": row["version"], "adopted_at": row["adopted_at"], "section": name,
+                        "text": line.get("text", ""), "refs": [r for r in line.get("refs") or [] if isinstance(r, str)]}
     return None
 
 

@@ -31,7 +31,8 @@ A statement is a passage a product manager would want on record about this produ
 For each statement:
 - quote: the passage copied exactly as written, spelling and punctuation included. One or two sentences, whole sentences where you can, at least ten characters. Do not join passages that are apart, do not shorten or correct the wording, do not use an ellipsis.
 - kind: one of fact, decision, commitment, request, opinion, risk, question. A commitment is someone saying they or their team will do or deliver something. A request is someone asking for something.
-- speaker: who said or wrote it, only if their name is written in the document, exactly as written there. Otherwise an empty string.
+  Opinions are not facts. A compliment ("this looks great"), a stated intention and a promise about the future made in passing ("we would definitely use that", "I would pay for it") are kind opinion. Such a passage is never a fact, and it is a commitment only when the speaker bound themselves to an action with a date ("we will sign by the end of March"). What someone says they did, with a time or an occasion, is a fact; what they say they would do is an opinion.
+- speaker: who said or wrote it, only if their name is written in the document beside the passage (in the same paragraph or turn), exactly as written there. Otherwise an empty string. A name written somewhere else in the document is not kept as the speaker.
 - when_text: the date or time the statement is about, only as written in the document (for example "by March"). Otherwise an empty string. Do not convert it to a calendar date.
 - item_ids: the ids of the route's questions (listed after these instructions) that this passage helps answer. Usually one, at most three. Use an empty list for a passage worth keeping that answers none of them. Use only ids from the list.
 
@@ -56,6 +57,21 @@ For each:
 - quoted: the exact phrase from the product manager's answer that your question is about, copied character for character. Three words or more where you can.
 
 Do not answer the questions. Do not offer facts, names, numbers or suggestions of your own. Ask fewer than three, or none, when the answer is already specific and says what it rests on."""
+
+QUESTION_CHECK = COMMON + """
+
+Your task now: the product manager has written questions they mean to ask one person in a conversation. Check each question before they ask it. You are looking for four things, because each of them gets a polite answer in place of a true one:
+- leading: the question suggests its own answer or asks for agreement ("Don't you find the export slow?", "That would help, wouldn't it?").
+- hypothetical: it asks what the person would do or would want in a situation that has not happened ("Would you use it if it had reminders?").
+- future: it asks for a prediction or a promise about the future ("Will your team move over next quarter?").
+- opinion: it asks what the person thinks, likes or feels in general, where a past event would show it ("What do you think of the dashboard?").
+
+Return comments. A question with none of these gets no comment. A question may get more than one. For each comment:
+- quoted: the product manager's question, or the part of it the comment is about, copied character for character from their text. The server throws away a comment whose quote is not in their text exactly.
+- problem: one of leading, hypothetical, future, opinion.
+- reworded: one question the product manager could consider asking in its place, anchored in the past: the last time it happened, what they did, what it cost them. Build it from the product manager's own words. It must end with a question mark. Do not add a name, a number, a product or a fact that is not in their questions. If you cannot reword it without adding something, return an empty string.
+
+You are not answering the questions and you are not judging the product manager. Do not comment on spelling, order or length. Return an empty list when nothing needs a comment."""
 
 REQUEST = COMMON + """
 
@@ -94,6 +110,8 @@ Return five sections, each a list of lines. Each line is one sentence with refs:
 
 The product manager's answers carry what they rest on: a guess, something they were told, or something they saw. Do not state a guess as settled. Where a document contradicts an answer, say so and cite both. A section with nothing in the material stays empty.
 
+Opinions are not evidence of value or demand. Each passage is marked with its kind. Do not rest a sentence about where the value is, or about whether anyone wants or will pay for something, on a passage of kind opinion alone: a compliment or "we would use that" shows what someone said, not what they do. Cite beside it a fact, a commitment or something the product manager saw; if there is none, either leave the sentence out or say in it that this is only what someone said. The server marks a sentence whose only citations are opinions, and the product manager sees that mark.
+
 gaps: up to six of the route's questions that the material does not yet answer and that matter most for a direction. For each, item_id from the route's question list and text: one sentence on what is not known. Gaps need no refs."""
 
 ROADMAP = COMMON + """
@@ -114,6 +132,8 @@ Return three lists: now, next, later. Put an item in "now" only when the materia
 - outcome: one sentence on what changes for them when it is done.
 - why: one to three lines, each one sentence with refs: the ids of the entries it rests on (d3.2 for a sentence of the adopted direction, s12 for a passage from a document, a:A1.1 for the product manager's own answer). An item with no cited reason is thrown away.
 - open_questions: ids of the route's questions that would need an answer before this item is safe to commit to. Use only ids from the list.
+
+If entries disagree about an item (two dates for the same thing, two owners, one says it is promised and another that it was dropped), say so in one of the item's reasons and cite both entries in that reason.
 
 Draft only items the material supports. A short roadmap that is all grounded is better than a full one. Do not give dates or sizes that are not in the material."""
 
@@ -152,7 +172,8 @@ def source_line(s: dict) -> str:
         bits.append(s["source_occurred_on"])
     bits.append(s["kind"])
     if s.get("speaker"):
-        bits.append("said by " + s["speaker"])
+        # until the PM confirms it, the name is only written near the passage
+        bits.append(("said by " if s.get("speaker_confirmed") else "attributed to ") + s["speaker"])
     if s.get("when_text"):
         bits.append("about " + s["when_text"])
     if s.get("due_on"):

@@ -115,7 +115,7 @@ async function main() {
       await page.getByRole("button", { name: "Add to the library" }).click();
       const status = page.locator('[data-source] [data-status="read"]');
       await status.waitFor({ timeout: 15000 });
-      assert.match(await status.textContent(), /All of it was read\. Nothing Claude returned had to be dropped\./);
+      assert.match(await status.textContent(), /All of it was read\. Nothing the stand-in returned had to be dropped\./);
       await shots("02-library");
       await page.getByRole("link", { name: "Open and see what was marked" }).click();
       await page.locator("#source-text mark").first().waitFor();
@@ -153,6 +153,12 @@ async function main() {
       await page.goto(base + "/#move/A1.1");
       await page.locator("#from-documents .quote", { hasText: QUOTE }).waitFor();
       await shots("04-move");
+      // a name written near the line is an attribution until the PM confirms it, in one press
+      const quote = page.locator("#from-documents .quote", { hasText: QUOTE });
+      assert.match(await quote.locator(".meta").textContent(), /^attributed to Dana Whitfield · /);
+      await quote.getByRole("button", { name: "Confirm Dana Whitfield as the speaker" }).click();
+      await page.waitForFunction(q => { const el = [...document.querySelectorAll("#from-documents .quote")].find(x => x.textContent.includes(q)); return el && /^Dana Whitfield · /.test(el.querySelector(".meta").textContent); }, QUOTE);
+      assert.equal(await page.locator("#from-documents .quote", { hasText: QUOTE }).locator(".attributed").count(), 0);
     });
 
     await step("keep it and use it in the answer", async () => {
@@ -184,7 +190,14 @@ async function main() {
       await chat.locator(".ref").first().click();
       await chat.locator(".refpanel").first().getByText("vendor contract ends in June").waitFor();
       await chat.getByText("What was read:").waitFor();
+      // the answer says how many of the lines it cites have not been reviewed
+      assert.match(await chat.locator(".review-note").textContent(), /lines? from your documents/);
       await shots("05-ask");
+      // a question whose words are nowhere in the material says so, and suggests other words
+      await page.locator("#f-question").fill("Zebra crossings?");
+      await page.getByRole("button", { name: "Ask", exact: true }).click();
+      await page.locator("[data-chat] .empty-answer").first().waitFor();
+      assert.match(await page.locator("[data-chat] .empty-answer").first().textContent(), /^Nothing in what you have loaded matches the words of your question\. .*try it again in the words your documents and answers would use/);
     });
 
     await step("draft a direction and adopt it", async () => {
@@ -192,6 +205,11 @@ async function main() {
       await page.locator("#draft-btn").click();
       await page.locator("#draft-notes").waitFor();
       assert.match(await page.locator("#draft-notes").textContent(), /What was read: Drafted from/);
+      // made by the stand-in, and it says so: no Claude model is named as having drafted it
+      assert.match(await page.locator("#draft-notes").textContent(), /This was made by the stand-in \(STARTING_LINE_FAKE_LLM=1\), not by Claude/);
+      assert.match(await main$.textContent(), /drafted with the stand-in/);
+      assert.doesNotMatch(await main$.textContent(), /drafted with claude-/);
+      assert.match(await page.locator("#draft-notes .review-note").textContent(), /lines? from your documents that this direction cites/);
       assert.match(await main$.locator(".lede").textContent(), /A draft is Claude\u2019s until you adopt it\. Adopting is your act: read each sentence against the line it cites and change the words first\. Each citation shows where to check/);
       // while no word has been changed the page says so beside Adopt, and Adopt stays available
       assert.match(await page.locator("#untouched-note").textContent(), /You have not changed a word of this draft\./);
@@ -208,9 +226,16 @@ async function main() {
       assert.ok(await page.locator("#untouched-note").isHidden(), "the sentence goes once a word is changed");
       await saved();
       assert.ok(await first.locator(".cited li").count() >= 1, "the cited words are shown under the drafted line");
+      // what they need, in their words: the PM's own list, with an empty state that says what feeds it
+      const needs = page.locator("#needs");
+      await needs.getByText("Nothing is listed yet.").waitFor();
+      await page.locator("#add-need").click();
+      await needs.locator("textarea").fill("I need to know who is coming before I leave the depot.");
+      await saved();
       assert.match(await page.locator("#replaces-note").textContent(), /This replaces what you wrote .*MY OWN WORDS: it is for field engineers\./);
       await page.locator("#adopt-btn").click();
       await page.locator("#adopted-note").waitFor();
+      await page.locator("#needs").getByText("I need to know who is coming before I leave the depot.").waitFor();  // kept with the adopted version
       await page.goto(base + "/#today");
       await page.locator("textarea").first().waitFor();
       assert.match(await page.locator("textarea").first().inputValue(), /That is my reading\./, "adopting wrote the position on Today");
@@ -234,6 +259,11 @@ async function main() {
       const chosen = page.locator('#board [data-horizon="next"] [data-kind="follows"]');
       await chosen.locator("> p.eyebrow").getByText("Follows from your direction", { exact: true }).waitFor();
       await chosen.locator(".cited li").first().getByText("your adopted direction, version 1").waitFor();
+      // an item that rests only on a sentence of the direction which repeats a promise is an inherited obligation
+      await page.locator('#board [data-horizon="next"] [data-kind="inherited"] .cited li').first().getByText("this sentence cites only a commitment already made").waitFor();
+      assert.match(await page.locator("#kinds-note").textContent(), /repeats a promise and is not a choice/);
+      // while no word has been changed the page says so beside Adopt, and Adopt stays available
+      assert.ok(await page.locator("#untouched-note").isVisible() && await page.locator("#adopt-btn").isEnabled());
       await page.locator("#board .card").first().locator(".ref").first().click();
       await shots("08-roadmap");
       // move the first item from Now to Later, and add one of my own
@@ -243,6 +273,7 @@ async function main() {
       await page.getByRole("button", { name: "Add an item of your own to Next" }).click();
       await page.locator('#board [data-horizon="next"] .card').last().getByLabel("What it is").fill("Settle grow or run down with Dana");
       await saved();
+      assert.ok(await page.locator("#untouched-note").isHidden(), "the sentence goes once the roadmap holds words of the PM's own");
       await page.reload();
       await page.locator('#board [data-horizon="next"] .card').last().getByText("your own item").waitFor();
       assert.equal(await page.locator('#board [data-horizon="later"] .card').count(), before + 1, "the move between horizons was saved");
@@ -287,10 +318,95 @@ async function main() {
       await page.getByText("Leave these for now").waitFor();
       await page.goto(base + "/#settings");
       await page.locator("#claude-status").waitFor();
+      assert.match(await page.locator("#model-line").textContent(), /are made by the stand-in, not by a Claude model/);
+      assert.equal(await page.locator("#runs-notes").count(), 0, "nothing to put right where it runs, so nothing is said");
       await shots("12-settings");
       await page.goto(base + "/#person/ca-manager");
       await page.getByRole("button", { name: "Draft the request" }).click();
       await page.waitForFunction(() => document.getElementById("f-request").value.length > 20);
+    });
+
+    await step("file a decision of your own and say how it turned out", async () => {
+      await page.goto(base + "/#ledger");
+      const own = page.locator("#own-decisions");
+      await own.getByText("You have not filed a decision of your own yet.").waitFor();
+      await own.getByLabel("What was decided").fill("We keep the booking tool running and add nothing new until September.");
+      await own.getByLabel("Decided on").fill("2026-01-02");
+      await own.getByLabel("Look again on (optional)").fill("2026-01-05");
+      await own.getByRole("button", { name: "Put it on the ledger" }).click();
+      await own.locator("[data-decision]").getByText("You decided this on 2 Jan 2026.").waitFor();
+      await page.goto(base + "/#today");
+      await page.getByText("You decided on 2 Jan 2026: \u201cWe keep the booking tool running").waitFor();
+      await page.goto(base + "/#ledger");
+      await page.locator("#own-decisions [data-decision]").getByLabel("How it turned out", { exact: true }).selectOption("done");
+      await page.locator('#own-decisions [data-outcome="done"]').waitFor();
+      await page.goto(base + "/#today");
+      await page.getByText("Your next move").first().waitFor();
+      assert.equal(await page.getByText("You decided on 2 Jan 2026").count(), 0, "a decision with an outcome is off Today");
+      // a move card files one too, and shows it
+      await page.goto(base + "/#move/A1.1");
+      await page.locator("#decide-box summary").click();
+      await page.locator("#decide-box").getByLabel("What was decided").fill("I will ask Dana which of the two it is before I plan anything.");
+      await page.locator("#decide-box").getByRole("button", { name: "Put it on the ledger" }).click();
+      await page.locator("#own-decision [data-decision]").getByText("I will ask Dana which of the two it is").waitFor();
+    });
+
+    await step("check my own questions and debrief after the conversation", async () => {
+      await page.goto(base + "/#person/ca-manager");
+      await page.locator("#f-own-questions").fill("Would you use it if it had reminders?\nWhen did you last miss a booking, and what did you do?");
+      await saved();
+      await page.getByRole("button", { name: "Check my questions" }).click();
+      const check = page.locator("#question-check");
+      await check.getByText("This asks what they would do, not what they did.").waitFor();
+      await check.getByText("A question to consider in its place:").waitFor();
+      await check.locator('[data-comments="0"]').getByText("Nothing was raised about this one.").waitFor();
+      assert.equal(await page.locator("#f-own-questions").inputValue(), "Would you use it if it had reminders?\nWhen did you last miss a booking, and what did you do?", "the PM's questions are not changed");
+      // the debrief: three prompts, the privacy line, saved as a source for this seat and read
+      const form = page.locator("#debrief-form");
+      assert.match(await form.locator(".privacy").textContent(), /sent to the Claude API .*take out any name a person asked you to keep out/);
+      await form.getByLabel("What did they say?").fill("Dana Whitfield said the depot will be told about the run-down in February.");
+      await form.getByLabel("What did they ask you for?").fill("Dana Whitfield asked for a list of the depots still on paper.");
+      await form.getByLabel("What surprised you?").fill("I think she would rather it were switched off.");
+      await form.getByLabel("The day of the conversation").fill("2026-12-10");
+      await form.getByRole("button", { name: "Save the debrief and read it" }).click();
+      await page.locator("#debrief-out").getByText("Saved to the library as").waitFor();
+      // what surprised the PM is their reading: it goes to their notes for the seat, not into the source
+      await page.locator("#debrief-kept").getByText("It is in your notes for this seat.").waitFor();
+      assert.match(await page.locator(".room textarea").inputValue(), /What surprised me, 10 Dec 2026: I think she would rather it were switched off\./);
+      await page.locator("#debriefs").getByText("Debrief: Your line manager, 10 Dec 2026", { exact: true }).waitFor();
+      await page.locator("#debriefs").getByText("All of it was read.").waitFor({ timeout: 15000 });
+      await page.goto(base + "/#ledger");
+      await page.locator('[data-kind="request"]').getByText("asked for a list of the depots still on paper").waitFor();
+      await shots("13-ledger-own");
+      await page.goto(base + "/#person/ca-manager");
+      await page.locator("#debriefs").getByText("Debrief: Your line manager, 10 Dec 2026", { exact: true }).waitFor();
+      await shots("14-person");
+      // the debrief's own page: the PM's notes of a conversation, with no author, the day said once, and none of their reading
+      await page.locator("#debriefs a").first().click();
+      await page.locator("#debrief-note").waitFor();
+      const debriefPage = await main$.textContent();
+      assert.match(debriefPage, /Your notes of a conversation with Your line manager · 10 Dec 2026/);
+      assert.doesNotMatch(debriefPage, /rather it were switched off|What surprised you\?|10 Dec 2026 · 10 Dec 2026/);
+      assert.match(debriefPage, /Underlined lines are the ones the stand-in marked\./);
+    });
+
+    await step("sign out, and a copy of the cookie stops working", async () => {
+      const cookie = (await context.cookies()).find(c => c.name === "sl_session");
+      const withCopy = () => fetch(base + "/api/workspace", { headers: { Cookie: `sl_session=${cookie.value}` } }).then(r => r.status);
+      assert.equal(await withCopy(), 200);
+      await page.goto(base + "/#settings");
+      await page.getByRole("button", { name: "Sign out" }).click();
+      await page.getByLabel("Password").waitFor();
+      assert.equal(await withCopy(), 401, "the session was ended on the server, not only in the browser");
+      // a wrong password is answered and the right one then signs in at once (the one 401 here is meant)
+      const before = problems.length;
+      await page.getByLabel("Password").fill("not the password");
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await page.getByText("That password is not right.").waitFor();
+      assert.ok(problems.splice(before).every(p => /401/.test(p)), "only the wrong password was refused");
+      await page.getByLabel("Password").fill(PASSWORD);
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await page.locator("#main").getByRole("heading", { name: "Settings" }).waitFor();
     });
 
     assert.deepEqual(problems, [], "no console errors, page errors or failed requests");

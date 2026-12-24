@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from . import content, db, errors, security
 from .config import Config, load_config
 from .errors import error_response
-from .routes import ai, distill, session, sources, today, workspace
+from .routes import ai, distill, ledger, session, sources, today, workspace
 from .store import sources as source_store
 
 STATIC = Path(__file__).parent / "static"
@@ -25,11 +25,10 @@ def create_app(config: Config | None = None) -> FastAPI:
 
     app = FastAPI(title="Starting Line", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.config = config
-    app.state.throttle = security.Throttle()
     errors.install(app)
     security.install(app, config)
 
-    for module in (session, workspace, sources, today, ai, distill):
+    for module in (session, workspace, sources, today, ai, distill, ledger):
         app.include_router(module.router, prefix="/api")
 
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)

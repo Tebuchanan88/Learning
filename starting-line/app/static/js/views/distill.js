@@ -54,7 +54,7 @@ export function sinceAdopted(d, kind) {
 
 /** `extra` is a node shown above the button: on Direction, a sentence while no word of the draft has been changed. */
 export function adoptControls(d, kind, ctx, label, note, extra) {
-  if (d.status === "adopted") return h("p", { class: "small muted", id: "adopted-note", text: `Adopted on ${fmtDate(d.adopted_at)}. It is a record now and cannot be edited. Draft a new one to change it.` });
+  if (d.status === "adopted") return h("p", { class: "small muted", id: "adopted-note", text: `Adopted on ${fmtDate(d.adopted_at)}` + (d.untouched ? `, as ${d.model === "the stand-in" ? "the stand-in" : "Claude"} drafted it: no word was changed and nothing was taken out first` : "") + ". It is a record now and cannot be edited. Draft a new one to change it." });
   const err = errorLine();
   const btn = h("button", { class: "btn primary", type: "button", id: "adopt-btn", text: label });
   btn.addEventListener("click", () => act(btn, "Adopting…", async () => {
@@ -71,4 +71,7 @@ export function adoptControls(d, kind, ctx, label, note, extra) {
 /** Said on both screens: whose a draft is, and what a citation does and does not show. */
 export const DRAFT_RULE = "A draft is Claude\u2019s until you adopt it. Adopting is your act: read each sentence against the line it cites and change the words first. Each citation shows where to check. It does not prove the sentence follows from it.";
 
-export const draftNotes = (d, what) => h("div", { class: "stack tight", id: "draft-notes" }, provenance(d.removed_count, d.context_note, what));
+export const draftNotes = (d, what) => h("div", { class: "stack tight", id: "draft-notes" }, provenance(d.removed_count, d.context_note, what, d.review && d.review.sentence));
+
+/** Said beside Adopt while no word of a draft has been changed. A sentence, never a lock: Adopt stays. */
+export const untouchedNote = () => h("p", { class: "small", id: "untouched-note", hidden: true, text: "You have not changed a word of this draft. Read each sentence against the line it cites before you adopt it. If you adopt it as it is, these words become yours." });

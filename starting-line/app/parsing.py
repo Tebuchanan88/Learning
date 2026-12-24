@@ -5,18 +5,24 @@ Anything unreadable or empty raises ParseError with a message for the PM.
 """
 from __future__ import annotations
 
+import dataclasses
 import io
 import re
 import zipfile
+from contextlib import contextmanager
 from dataclasses import dataclass
 from email import message_from_bytes, policy
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from pathlib import PurePath
 
-from .config import MAX_TEXT_CHARS
+from .config import MAX_TEXT_CHARS, MAX_UPLOAD_BYTES
 
 MAX_UNPACKED_BYTES = 60 * 1024 * 1024  # what a .docx may unpack to before it is opened
+# What one compressed stream of a .pdf may unpack to. pypdf reads a whole page stream before any of its
+# text reaches the text cap, so this is what bounds the time and memory one page can cost: twice the
+# characters a whole source may hold is room for any page of text, and well under a whole upload.
+MAX_PDF_STREAM_BYTES = min(MAX_UPLOAD_BYTES, MAX_TEXT_CHARS * 2)
 TEXT_TYPES = {".txt", ".md", ".vtt", ".srt"}
 SUPPORTED = sorted(TEXT_TYPES | {".eml", ".pdf", ".docx"})
 
@@ -168,22 +174,67 @@ def _eml(data: bytes, name: str) -> Parsed:
     return Parsed(text=head + "\n\n" + str(body), title=headers["Subject"], author=headers["From"], occurred_on=occurred_on, kind="email", note=note)
 
 
+class _TooMuchText(Exception):
+    pass
+
+
+_PDF_STREAM_LIMITS = ("zlib_maximum_output_length", "lzw_maximum_output_length", "run_length_maximum_output_length",
+                      "brotli_maximum_output_length", "ascii85_maximum_output_length", "array_based_stream_maximum_output_length",
+                      "maximum_declared_stream_length")
+
+
+@contextmanager
+def _pdf_limits():
+    """A PDF's page is a compressed stream, and a few kilobytes can unpack to gigabytes. pypdf
+    stops unpacking at limits of its own, which are generous; hold each of them to
+    MAX_PDF_STREAM_BYTES, so a small file cannot cost what a far larger one would."""
+    try:
+        from pypdf import Configuration, apply_configuration
+    except ImportError:  # pypdf before 7 keeps its limits as constants of one module
+        import pypdf.filters as filters
+        for name in ("ZLIB_MAX_OUTPUT_LENGTH", "LZW_MAX_OUTPUT_LENGTH", "RUN_LENGTH_MAX_OUTPUT_LENGTH"):
+            if isinstance(getattr(filters, name, None), int):
+                setattr(filters, name, min(getattr(filters, name), MAX_PDF_STREAM_BYTES))
+        yield
+        return
+    known = {f.name for f in dataclasses.fields(Configuration)}
+    with apply_configuration(**{name: MAX_PDF_STREAM_BYTES for name in _PDF_STREAM_LIMITS if name in known}):
+        yield
+
+
 def _pdf(data: bytes, name: str) -> Parsed:
     from pypdf import PdfReader
-    from pypdf.errors import PyPdfError
+    from pypdf.errors import LimitReachedError, PyPdfError
+
+    size = 0
+
+    def count(text, *_):
+        # Called with each piece of text as it is taken from a page, so the cap is enforced
+        # during extraction: reading stops inside the page that goes over, before its text is built.
+        nonlocal size
+        size += len(text or "")
+        if size > MAX_TEXT_CHARS + 1024:  # a little room for the spaces that are stripped afterwards
+            raise _TooMuchText()
 
     try:
-        reader = PdfReader(io.BytesIO(data))
-        if reader.is_encrypted:
-            raise ParseError(f"{name} is password protected and could not be read.")
-        pages, size = [], 0
-        for page in reader.pages:
-            pages.append((page.extract_text() or "").strip())
-            size += len(pages[-1])
-            if size > MAX_TEXT_CHARS:
-                raise too_long(name)
+        with _pdf_limits():
+            reader = PdfReader(io.BytesIO(data))
+            if reader.is_encrypted:
+                raise ParseError(f"{name} is password protected and could not be read.")
+            pages, kept = [], 0
+            for page in reader.pages:
+                pages.append((page.extract_text(visitor_text=count) or "").strip())
+                kept += len(pages[-1])
+                if kept > MAX_TEXT_CHARS:
+                    raise too_long(name)
     except ParseError:
         raise
+    except _TooMuchText:
+        raise too_long(name) from None
+    except LimitReachedError as exc:
+        raise ParseError(f"A page of {name} holds or unpacks to far more than a page should, so the file was not read.") from exc
+    except MemoryError as exc:
+        raise ParseError(f"{name} needs more memory to open than this machine has, so it was not read.") from exc
     except (PyPdfError, ValueError, KeyError, OSError, RecursionError) as exc:
         raise ParseError(f"{name} could not be read as a PDF.") from exc
     blank = [str(n) for n, text in enumerate(pages, start=1) if not text]

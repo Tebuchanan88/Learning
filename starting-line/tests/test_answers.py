@@ -69,7 +69,7 @@ def test_history_is_not_written_for_flags_or_an_empty_answer(started):
 def test_seats(started):
     assert started.get("/api/seats").json() == {"seats": []}
     r = started.put("/api/seats/ca-manager", json={"name": "Dana Okoro", "asked": ["A1.1#3"]})
-    assert r.json() == {"conv_id": "ca-manager", "name": "Dana Okoro", "notes": "", "asked": ["A1.1#3"], "request": ""}
+    assert r.json() == {"conv_id": "ca-manager", "name": "Dana Okoro", "notes": "", "asked": ["A1.1#3"], "request": "", "questions": ""}
     r = started.put("/api/seats/ca-manager", json={"notes": "Said: settle in."})
     assert r.json()["name"] == "Dana Okoro" and r.json()["asked"] == ["A1.1#3"]
     assert started.put("/api/seats/nobody", json={"name": "x"}).status_code == 404

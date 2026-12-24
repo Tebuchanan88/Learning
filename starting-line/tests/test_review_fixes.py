@@ -365,30 +365,27 @@ def test_a_request_that_came_through_a_proxy_is_not_local(client):
 
 def test_wrong_passwords_slow_guessing_but_never_lock_the_owner_out():
     t = security.Throttle(max_failures=5, window=900, max_delay=60)
-    for i in range(5):
-        assert t.wait_seconds("proxy", now=1000 + i) == 0
-        t.failed("proxy", now=1000 + i)
-    assert t.wait_seconds("proxy", now=1004.5) == 2          # a short wait, not fifteen minutes
-    assert t.wait_seconds("proxy", now=1007) == 0            # and then the right password is checked
-    for i in range(60):                                     # someone keeps guessing from the same address
-        t.failed("proxy", now=1010 + i)
-    assert 0 < t.wait_seconds("proxy", now=1070) <= 60       # the wait is capped
-    assert t.wait_seconds("proxy", now=1069 + 61) == 0
-    assert t.wait_seconds("owner at home", now=1070) == 0    # failures elsewhere never refuse another address
-    t.failed("owner at home", now=1071)
-    assert t.wait_seconds("owner at home", now=1071.5) > 0   # but with many failures about, there are no free tries
+    assert [t.failed("proxy", now=1000 + i) for i in range(5)] == [0, 0, 0, 0, 0]  # a few free tries
+    assert t.failed("proxy", now=1005) == 2                    # then a short wait on the wrong answer, not fifteen minutes
+    waits = [t.failed("proxy", now=1010 + i) for i in range(60)]  # someone keeps guessing from the same address
+    assert waits[:4] == [4, 8, 16, 32] and max(waits) == 60    # the wait grows and is capped
+    assert [t.failed("owner at home", now=1070), t.failed("owner at home", now=1071)] == [0, 2]  # with many failures about, one free try only
+    t.succeeded("proxy")                                       # the right password is never held: it clears the address
+    assert t.failed("proxy", now=1071) == 0
 
 
-def test_login_waits_end_and_the_right_password_then_works(make_client, monkeypatch):
+def test_the_right_password_works_at_once_after_wrong_ones(make_client):
     c = make_client(password="pw")
-    now = [1000.0]
-    monkeypatch.setattr(security.time, "time", lambda: now[0])
-    for _ in range(security.MAX_FAILURES):
+    waits = []
+
+    async def no_sleep(seconds):
+        waits.append(seconds)
+    c.app.state.throttle.sleep = no_sleep
+    for _ in range(security.MAX_FAILURES + 1):
         assert c.post("/api/login", json={"password": "x"}).status_code == 401
-    r = c.post("/api/login", json={"password": "pw"})
-    assert r.status_code == 429 and r.headers["retry-after"] == "2" and "2 seconds" in r.json()["error"]["message"]
-    now[0] += 3
-    assert c.post("/api/login", json={"password": "pw"}).status_code == 200
+    assert waits == [2]
+    assert c.post("/api/login", json={"password": "pw"}).status_code == 200  # no 429, no Retry-After, no wait
+    assert waits == [2]
 
 
 def test_the_cookie_is_secure_unless_the_request_is_plainly_local(make_client):
@@ -515,3 +512,15 @@ def test_a_dated_line_can_be_given_an_outcome_and_a_source_a_date(started, conn)
     assert started.patch(f"/api/sources/{s['id']}", json={"occurred_on": "2026-03-09"}).json()["occurred_on"] == "2026-03-09"
     assert started.patch(f"/api/sources/{s['id']}", json={"occurred_on": "March"}).status_code == 422
     assert started.get("/api/statements").json()["statements"][0]["source_occurred_on"] == "2026-03-09"
+
+
+def test_verdict_on_its_own_line_is_not_a_belief():
+    from app.store.decisions import split_beliefs
+
+    text = ("1. Buyers will pay monthly for this.\n2. Schedulers will switch within a week.\n"
+            "3. Legal will clear the data use.\nWeakest: 1. The commercial director picked 1 as well.")
+    assert split_beliefs(text) == [
+        "Buyers will pay monthly for this.",
+        "Schedulers will switch within a week.",
+        "Legal will clear the data use.",
+    ]

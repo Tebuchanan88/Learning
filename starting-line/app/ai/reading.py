@@ -26,7 +26,7 @@ import time
 from .. import content, db
 from ..config import Config
 from ..parsing import one_line
-from ..store import sources, statements
+from ..store import debriefs, sources, statements
 from . import jobs, prompts, schemas
 from .llm import LLM, Call, LLMError
 
@@ -104,7 +104,7 @@ def reap(config: Config) -> int:
                     live = _live(_key(config, source_id))
                 if not live and conn.execute("SELECT 1 FROM sources WHERE id = ? AND status = 'reading'", (source_id,)).fetchone():
                     sources.fail_read(conn, source_id, DIED)
-                    _note_unchecked(conn, source_id)
+                    sources.note_unchecked(conn, source_id)
     except sqlite3.OperationalError:
         log.warning("could not mark dead reads as failed; will try again", exc_info=True)
         return 0
@@ -134,6 +134,13 @@ def read_call(source: dict, chunk: dict, total: int, route_id: str | None) -> Ca
         about.append(f"Date: {source['occurred_on']}")
     if source.get("author"):
         about.append(f"Author or sender: {one_line(source['author'])}")
+    if source.get("seat_id"):
+        # A debrief: the PM's own notes, written after the conversation. The other person did not write it.
+        conv = content.conversation(source["seat_id"])
+        about.append("Written by: the product manager, as their own notes straight after a conversation"
+                     + (f" with the person in the seat \u201c{conv['who']}\u201d" if conv else "") + ". Nobody else wrote any of it.")
+        about.append("Its headings (" + " / ".join(label for key, label in debriefs.PROMPTS if key != debriefs.OWN_READING)
+                     + ") are the notebook's own prompts, not part of the notes: never quote a heading.")
     about_name, about_block = prompts.fenced("\n".join(about), chunk["text"], "about")
     name, block = prompts.fenced(chunk["text"], "\n".join(about), about_name)
     user = (
@@ -177,7 +184,7 @@ def _run(config: Config, llm: LLM, model: str, source_id: int, chunks: list[dict
             if attempted_all:
                 _check_conflicts(config, llm, model, source_id)
             else:
-                _db(config, lambda conn: _note_unchecked(conn, source_id))
+                _db(config, lambda conn: sources.note_unchecked(conn, source_id))
     except Exception:  # the database stayed locked through every retry: reap() will mark the source failed
         log.exception("reading source %s could not record how it ended", source_id)
     finally:
@@ -208,19 +215,13 @@ def _read_parts(config: Config, llm: LLM, model: str, source_id: int, chunks: li
             named = statements.file_mentions(conn, source_id, list(out.mentions))
             sources.chunk_done(conn, chunk["id"], dropped=filed["dropped"] + named["dropped"])
             sources.need_check(conn, source_id, filed["item_ids"])  # with the part, so a later run still knows
-            if served.note(model):
+            if served.stand_in:  # the same for every part, so said once
+                sources.add_read_note(conn, source_id, served.note(model))
+            elif served.note(model):
                 sources.add_read_note(conn, source_id, f"Part {chunk['idx'] + 1}: {served.note(model)}")
         _db(config, file)
     _db(config, lambda conn: sources.finish_read(conn, source_id))
     return True
-
-
-def _note_unchecked(conn, source_id: int) -> None:
-    """Reading stopped early: say which questions gained lines that nothing has compared yet."""
-    waiting = sources.checks_waiting(conn, source_id)
-    if waiting and sources.get(conn, source_id):
-        sources.set_check_note(conn, source_id, "These questions gained lines that have not been checked for disagreements, because the reading did not finish: "
-                               f"{', '.join(waiting)}. They are checked when it does, or use \u201cCheck for disagreements again\u201d on the move.", log_event=False)
 
 
 def _check_conflicts(config: Config, llm: LLM, model: str, source_id: int) -> None:

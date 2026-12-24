@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import re
 
-from ..grounding import DIRECTION_SECTIONS, SourceText, keep_cited, locate_quote, parse_ref
+from ..grounding import DIRECTION_SECTIONS, MIN_QUOTE_CHARS, SourceText, keep_cited, locate_quote, parse_ref
+from ..store import debriefs
 
 MAX_QUESTIONS = 3
 MAX_GAPS = 6
@@ -137,6 +138,63 @@ def answer_questions(questions, answer_text: str) -> tuple[list[dict], int]:
     return kept, _count(questions) - len(kept)
 
 
+QUESTION_PROBLEMS = ("leading", "hypothetical", "future", "opinion")
+
+
+def question_lines(text: str) -> list[dict]:
+    """The PM's own questions, one to a line: [{text, start, end}] with offsets into `text`.
+    A leading bullet or number stays outside the span."""
+    out, at = [], 0
+    for line in (text or "").split("\n"):
+        lead = re.match(r"\s*(?:[-*\u2022\u2013]\s+|\(?\d{1,2}[.)]\s+)?", line).end()
+        body = line[lead:].rstrip()
+        if body:
+            out.append({"text": body, "start": at + lead, "end": at + lead + len(body)})
+        at += len(line) + 1
+    return out
+
+
+def question_comments(comments, text: str, also: str = "") -> tuple[list[dict], int, int]:
+    """Comments on the PM's own questions that quote them exactly. Returns (questions, dropped,
+    rewordings left off): every question with the comments kept on it.
+
+    A comment is dropped, and counted, when its quote is not in the PM's text character for
+    character (whitespace aside), when the quote runs across two questions, when the problem is
+    not one of the four known, or when the same problem is already noted on that question. A
+    quote that is a whole question belongs to that question. A quote of part of one must be at
+    least MIN_QUOTE_CHARS long and occur in exactly one question: words that two questions
+    share do not say which is meant, so such a comment is dropped and counted, never attached
+    to the first place the words occur. A
+    suggested rewording is kept only as a question (it ends with a question mark) that carries
+    no number and no name that is not in the PM's own questions; otherwise the comment stays and
+    the rewording is left off, and that is counted too.
+    """
+    lines = question_lines(text)
+    source = SourceText(text or "")
+    for line in lines:
+        line["comments"] = []
+    kept, left_off = 0, 0
+    for c in _dicts(comments):
+        problem = c.get("problem")
+        needle = " ".join((c.get("quoted") or "").split())
+        whole = [l for l in lines if " ".join(l["text"].split()) == needle]
+        if whole:  # the same question written twice: the first that does not carry this problem yet
+            line = next((l for l in whole if not any(x["problem"] == problem for x in l["comments"])), whole[0])
+        else:
+            holding = [l for l in lines if needle in " ".join(l["text"].split())] if len(needle) >= MIN_QUOTE_CHARS else []
+            line = holding[0] if len(holding) == 1 else None
+        span = source.locate(needle, within=(line["start"], line["end"]), min_chars=3) if line and needle else None
+        if span is None or not (line["start"] <= span[0] and span[1] <= line["end"]) or problem not in QUESTION_PROBLEMS \
+                or any(x["problem"] == problem for x in line["comments"]):
+            continue
+        reworded = " ".join((c.get("reworded") or "").split())
+        if reworded and not (reworded.endswith("?") and grounded(reworded, text + " " + also)):
+            reworded, left_off = "", left_off + 1
+        line["comments"].append({"problem": problem, "quoted": text[span[0]:span[1]], "start": span[0], "end": span[1], "reworded": reworded})
+        kept += 1
+    return lines, _count(comments) - kept, left_off
+
+
 def request_sentences(sentences, supplied: str) -> tuple[list[str], int]:
     """At most three sentences, none carrying a number that was not supplied."""
     known = set(re.findall(r"\d+", supplied or ""))
@@ -168,7 +226,7 @@ def ask_lines(lines, texts: dict[str, str], chunks: dict[str, dict], support: di
         for q in _dicts(line.get("quotes")):
             chunk = chunks.get((q.get("ref") or "").strip().strip("[]")) if isinstance(q.get("ref"), str) else None
             span = locate_quote(chunk["text"], q.get("quote") or "") if chunk else None
-            if span:
+            if span and not debriefs.touches(span, chunk.get("off_limits") or []):
                 quotes.append({"source_id": chunk["source_id"], "source_title": chunk["source_title"],
                                "quote": chunk["text"][span[0]:span[1]], "start": chunk["start"] + span[0], "end": chunk["start"] + span[1]})
         cited, _ = keep_cited([{"text": line.get("text"), "refs": _refs(line)}], set(texts))

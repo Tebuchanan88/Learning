@@ -19,7 +19,7 @@ export const route = () => started() ? S.content.routes.find(r => r.id === S.ws.
 export const allItems = (r = route()) => r ? r.stages.flatMap(s => s.items.map(i => ({ ...i, stage: s }))) : [];
 export const findItem = id => allItems().find(i => i.id === id) || null;
 export const ans = id => S.answers[id] || { item_id: id, text: "", basis: "guess", source: "", waiting: false, waiting_on: "", skipped: false };
-export const seat = id => S.seats[id] || { conv_id: id, name: "", notes: "", asked: [], request: "" };
+export const seat = id => S.seats[id] || { conv_id: id, name: "", notes: "", asked: [], request: "", questions: "" };
 export const convFor = who => { const r = route(); return r ? r.conversations.find(c => c.who === who) : null; };
 export const seatName = c => (seat(c.id).name || "").trim();
 export const claudeReady = () => !!(S.settings && S.settings.claude && S.settings.claude.available);

@@ -13,8 +13,21 @@ export const sourceLink = s => "#library/" + s.source_id + "/s" + s.id;
 /** When a source is from. If the PM gave no date, the day it was added, said as that. */
 export const sourceDate = s => s.source_occurred_on ? fmtDate(s.source_occurred_on) : (s.source_added_at ? "added " + fmtDate(s.source_added_at) : "");
 
+/** A speaker with the seat they sit in, where the name typed against a seat is theirs: "Dana Whitfield (Sponsor)". */
+export const speakerName = s => s.speaker ? s.speaker + ((s.speaker_seats || []).length ? " (" + s.speaker_seats.map(x => x.who).join(" and ") + ")" : "") : "";
+/** Until the PM confirms it, a speaker is an attribution: the name is written near the line, which is not the same as having said it. */
+export const speakerWords = s => s.speaker ? (s.speaker_confirmed ? "" : "attributed to ") + speakerName(s) : "";
+
+/**
+ * A source's title with its day, joined by `sep`. A debrief saved before the day was taken out of its title
+ * already ends with it ("Debrief: Dana Whitfield, 10 Dec 2026"): the day is then not said twice.
+ */
+export function titleDate(title, date, sep = ", ") {
+  return !date || String(title || "").endsWith(date.replace(/^added /, "")) ? (title || "") : [title, date].filter(Boolean).join(sep);
+}
+
 export function attribution(s) {
-  return [s.speaker, s.source_title, sourceDate(s)].filter(Boolean).join(", ");
+  return [s.speaker, titleDate(s.source_title, sourceDate(s))].filter(Boolean).join(", ");
 }
 
 /** File a line against other questions, or take it off some. Sends the whole list. */
@@ -44,6 +57,11 @@ export function quoteCard(s, opts = {}) {
     try { await setStatus(s, status); done(); }
     catch (e) { ev.target.disabled = false; toast(e.message); }
   };
+  const speaker = body => async ev => {
+    ev.target.disabled = true;
+    try { Object.assign(s, await patch("/statements/" + s.id, body)); done(); }
+    catch (e) { ev.target.disabled = false; toast(e.message); }
+  };
   const file = ids => async ev => {
     ev.target.disabled = true;
     try { await refile(s, ids); done(); }
@@ -70,8 +88,12 @@ export function quoteCard(s, opts = {}) {
     else actions.push(h("span", { class: "small muted", text: "Dismissed." }), h("button", { class: "link small plain", text: "Bring back", onclick: change("new") }));
     fill(card, 
       h("blockquote", {}, opts.noKind ? null : kindTag(s.kind), "\u201c" + s.quote + "\u201d"),
-      h("p", { class: "meta" }, s.speaker ? s.speaker + " · " : "", h("a", { href: sourceLink(s), text: s.source_title }),
-        sourceDate(s) ? " · " + sourceDate(s) : "", s.when_text ? " · says \u201c" + s.when_text + "\u201d" : ""),
+      h("p", { class: "meta" }, s.speaker ? h("span", { class: "speaker", text: speakerWords(s) + " · " }) : "", h("a", { href: sourceLink(s), text: s.source_title }),
+        titleDate(s.source_title, sourceDate(s)) !== s.source_title ? " · " + sourceDate(s) : "", s.when_text ? " · says \u201c" + s.when_text + "\u201d" : ""),
+      // The name is written near this line in the source. Whether that person said it is for the PM to say, in one press.
+      s.speaker && !s.speaker_confirmed && s.status !== "dismissed" ? h("p", { class: "small attributed" }, "Did " + s.speaker + " say this? ",
+        h("button", { class: "link small plain", type: "button", text: "Yes, they said it", "aria-label": "Confirm " + s.speaker + " as the speaker", onclick: speaker({ speaker_confirmed: true }) }), " ",
+        h("button", { class: "link small plain", type: "button", text: "No, take the name off", "aria-label": "Take " + s.speaker + " off this line", onclick: speaker({ speaker: "" }) })) : null,
       h("div", { class: "row" }, actions, opts.extra ? opts.extra(s) : null),
       filing());
   }
@@ -97,9 +119,9 @@ export function refsRow(line, opts = {}) {
     chips.push(b);
   };
   for (const c of cited) {
-    if (c.type === "statement") chip([c.source_title, sourceDate(c)].filter(Boolean).join(", "), () => [
+    if (c.type === "statement") chip(titleDate(c.source_title, sourceDate(c)), () => [
       h("p", { class: "say" }, kindTag(c.kind), "\u201c" + c.quote + "\u201d"),
-      h("p", { class: "small muted" }, "From ", h("a", { href: "#library/" + c.source_id + "/s" + c.statement_id, text: c.source_title }), sourceDate(c) ? ", " + sourceDate(c) : "", ". Open it to read the line where it was written.")]);
+      h("p", { class: "small muted" }, "From ", h("a", { href: "#library/" + c.source_id + "/s" + c.statement_id, text: c.source_title }), titleDate(c.source_title, sourceDate(c)) !== c.source_title ? ", " + sourceDate(c) : "", ". Open it to read the line where it was written.")]);
     else if (c.type === "answer") chip("Your answer", () => [
       h("p", { class: "small muted", text: c.question }), h("p", { class: "say pre", text: c.text }),
       h("p", { class: "small muted" }, "Your own answer (" + c.basis_text + "). ", h("a", { href: c.link, text: "Open the move" }), ".")]);
@@ -116,11 +138,13 @@ export function refsRow(line, opts = {}) {
   // opts.shown: the cited words themselves sit under the line, so a sentence that says more than its source is seen beside it.
   const shown = opts.shown ? h("ul", { class: "cited" },
     cited.filter(c => c.type !== "removed").map(c => c.type === "statement"
-      ? h("li", {}, "\u201c" + c.quote + "\u201d ", h("span", { class: "muted", text: "(" + [c.speaker, c.source_title, sourceDate(c)].filter(Boolean).join(", ") + ")" }))
-      : c.type === "direction" ? h("li", {}, "\u201c" + c.text + "\u201d ", h("span", { class: "muted", text: "(your adopted direction, version " + c.version + ")" }))
+      ? h("li", {}, kindTag(c.kind), "\u201c" + c.quote + "\u201d ", h("span", { class: "muted", text: "(" + [speakerWords(c), titleDate(c.source_title, sourceDate(c))].filter(Boolean).join(", ") + ")" }))
+      : c.type === "direction" ? h("li", {}, "\u201c" + c.text + "\u201d ", h("span", { class: "muted", text: "(your adopted direction, version " + c.version + (c.repeats_commitment ? "; this sentence cites only a commitment already made" : "") + ")" }))
       : h("li", {}, "\u201c" + c.text + "\u201d ", h("span", { class: "muted", text: "(your answer, " + c.basis_text + ")" }))),
     quotes.map(q => h("li", {}, "\u201c" + q.quote + "\u201d ", h("span", { class: "muted", text: "(" + q.source_title + ", not filed)" })))) : null;
-  return h("div", { class: "stack tight" }, h("div", { class: "refs" }, h("span", { text: lead }), chips), shown, panel);
+  // Said by the server when all a line cites is opinion. The line stays; the note is for the PM to weigh.
+  const note = line.note ? h("p", { class: "small opinion-note" }, h("strong", { text: line.note }), " A compliment or a stated intention shows what someone said, not what they do.") : null;
+  return h("div", { class: "stack tight" }, h("div", { class: "refs" }, h("span", { text: lead }), chips), note, shown, panel);
 }
 
 /** A list of route questions, each a link to its move card with its state in words. */
@@ -141,10 +165,20 @@ export function claudeNote() {
 
 export const fake = () => !!(S.settings && S.settings.fake_llm);
 
+/**
+ * Who to name in a sentence about work that was done: "Claude", or "the stand-in" when the stand-in did it.
+ * `note` is what the server recorded with the work (a draft's or an answer's context note, a source's read note,
+ * a served note): it carries the stand-in's own sentence when the stand-in made it. With no record to read,
+ * pass nothing and the answer is what does the work in this sitting. The stand-in never passes as Claude.
+ */
+export const maker = note => (note == null ? fake() : String(note).includes("made by the stand-in")) ? "the stand-in" : "Claude";
+
 /** What was removed and what was read, said plainly under anything Claude drafted. */
-export function provenance(removedCount, contextNote, what = "sentence") {
+/** `review`: the server's sentence on how many of the lines cited the PM has not reviewed yet. */
+export function provenance(removedCount, contextNote, what = "sentence", review = "") {
   const out = [];
-  if (removedCount) out.push(h("p", { class: "warnbox", text: `${removedCount} ${what}${removedCount === 1 ? "" : "s"} Claude wrote ${removedCount === 1 ? "was" : "were"} removed: ${removedCount === 1 ? "it" : "they"} cited nothing in your material, or named someone or gave a number that is not in what ${removedCount === 1 ? "it cites" : "they cite"}.` }));
+  if (review) out.push(h("p", { class: "small review-note", text: review }));
+  if (removedCount) out.push(h("p", { class: "warnbox", text: `${removedCount} ${what}${removedCount === 1 ? "" : "s"} ${maker(contextNote)} wrote ${removedCount === 1 ? "was" : "were"} removed: ${removedCount === 1 ? "it" : "they"} cited nothing in your material, or named someone or gave a number that is not in what ${removedCount === 1 ? "it cites" : "they cite"}.` }));
   else out.push(h("p", { class: "small muted", text: `No ${what}s had to be removed: every one cites your material.` }));
   if (contextNote) out.push(h("p", { class: "small muted", text: "What was read: " + contextNote }));
   return out;

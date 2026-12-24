@@ -9,19 +9,20 @@ from ..grounding import split_chunks
 from . import events, statements
 
 KINDS = ("strategy", "meeting", "email", "other")
-_LIST = "id, title, kind, author, occurred_on, added_at, filename, char_count, note, status, error, chunks_total, chunks_done, dropped_count, read_at, check_note, read_note"
+_LIST = "id, title, kind, author, occurred_on, added_at, filename, char_count, note, status, error, chunks_total, chunks_done, dropped_count, read_at, check_note, read_note, seat_id"
 
 
 def add(conn: sqlite3.Connection, *, title: str, text: str, kind: str = "other", author: str = "",
-        occurred_on: str = "", filename: str = "", note: str = "") -> dict:
-    """Store a source and cut it into chunks. It waits as 'pending' until it is read."""
+        occurred_on: str = "", filename: str = "", note: str = "", seat_id: str = "") -> dict:
+    """Store a source and cut it into chunks. It waits as 'pending' until it is read.
+    `seat_id` is the seat a debrief is about (routes.json conversation id); '' for anything else."""
     if kind not in KINDS:
         raise ValueError(f"unknown source kind: {kind}")
     if not text.strip():
         raise ValueError("a source needs some text")
     cur = conn.execute(
-        "INSERT INTO sources (title, kind, author, occurred_on, added_at, filename, text, char_count, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (title, kind, author, occurred_on, clock.now(), filename, text, len(text), note),
+        "INSERT INTO sources (title, kind, author, occurred_on, added_at, filename, text, char_count, note, seat_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (title, kind, author, occurred_on, clock.now(), filename, text, len(text), note, seat_id),
     )
     source_id = cur.lastrowid
     spans = split_chunks(text)
@@ -51,7 +52,7 @@ def chunk(conn: sqlite3.Connection, chunk_id: int) -> dict | None:
     """One chunk with its text and its source's title, for showing an excerpt to the model."""
     return one(conn.execute(
         """SELECT c.id, c.source_id, c.idx, c.start, c."end", c.text, src.title AS source_title, src.kind AS source_kind,
-                  src.occurred_on AS source_occurred_on
+                  src.occurred_on AS source_occurred_on, src.seat_id AS source_seat_id
            FROM source_chunks c JOIN sources src ON src.id = c.source_id WHERE c.id = ?""", (chunk_id,)))
 
 
@@ -176,11 +177,21 @@ def fail_read(conn: sqlite3.Connection, source_id: int, error: str, chunk_id: in
 
 
 def recover_interrupted(conn: sqlite3.Connection) -> int:
-    """At startup nothing can be mid-read. Any source left 'reading' was cut off."""
+    """At startup nothing can be mid-read. Any source left 'reading' was cut off; its check_note
+    names the questions that gained lines from it and still wait for the check for disagreements."""
     stuck = rows(conn.execute("SELECT id FROM sources WHERE status = 'reading'"))
     for row in stuck:
         fail_read(conn, row["id"], "Reading stopped when the app restarted.")
+        note_unchecked(conn, row["id"])
     return len(stuck)
+
+
+def note_unchecked(conn: sqlite3.Connection, source_id: int) -> None:
+    """Reading stopped early: say which questions gained lines that nothing has compared yet."""
+    waiting = checks_waiting(conn, source_id)
+    if waiting and get(conn, source_id):
+        set_check_note(conn, source_id, "These questions gained lines that have not been checked for disagreements, because the reading did not finish: "
+                       f"{', '.join(waiting)}. They are checked when it does, or use \u201cCheck for disagreements again\u201d on the move.", log_event=False)
 
 
 def read_extent(source: dict) -> str:

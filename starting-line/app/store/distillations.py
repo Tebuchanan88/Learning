@@ -59,6 +59,13 @@ def update_content(conn: sqlite3.Connection, distillation_id: int, content: dict
     return get(conn, distillation_id)
 
 
+def keep_record(conn: sqlite3.Connection, distillation_id: int, content: dict) -> None:
+    """Write the stored content of a version whatever its status. Only for adding to the record
+    something an adopted version should have carried from the start (ai/distill._store_groups);
+    never for changing its words."""
+    conn.execute("UPDATE distillations SET content = ? WHERE id = ?", (json.dumps(content), distillation_id))
+
+
 def adopt(conn: sqlite3.Connection, distillation_id: int) -> dict | None:
     """Mark a draft as adopted. For a direction the caller also writes workspace.position."""
     current = get(conn, distillation_id)

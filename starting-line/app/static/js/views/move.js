@@ -4,8 +4,9 @@
 import { get, post, patch } from "../api.js";
 import { h, fill, field, fmtDate, toast, act, errorLine, plural } from "../dom.js";
 import { route, allItems, findItem, ans, convFor, seatName, basisText, saveAnswer, claudeReady } from "../state.js";
-import { quoteCard, kindTag, attribution, sourceDate, setStatus, claudeNote } from "../parts.js";
+import { quoteCard, kindTag, attribution, sourceDate, setStatus, claudeNote, maker } from "../parts.js";
 import { viewRoute } from "./route.js";
+import { decisionForm, decisionCard } from "./ledger.js";
 
 const KIND = { ask: "Ask", look: "Look at", try: "Try", decide: "Decide" };
 const BASIS = { guess: "My guess: nobody told me", told: "I was told", seen: "I saw it myself" };
@@ -50,6 +51,7 @@ export async function viewMove(ctx) {
         out.questions.length ? out.questions.map(q => h("div", { class: "stack tight" }, h("p", { class: "say", text: q.question }), h("p", { class: "small muted" }, "About your words: ", h("mark", { text: q.quoted }))))
           : h("p", { text: "No questions came back for this answer." }),
         out.dropped ? h("p", { class: "warnbox", text: `${out.dropped} ${plural(out.dropped, "question")} ${out.dropped === 1 ? "was" : "were"} dropped: ${out.dropped === 1 ? "it" : "they"} quoted words that are not in your answer, or went past three.` }) : null,
+        out.served_note ? h("p", { class: "small muted served-note", text: out.served_note }) : null,
         h("p", { class: "small muted", text: "These only quote what you wrote. Answer them by changing your answer, or ignore them." }));
     }, err);
   });
@@ -71,7 +73,7 @@ export async function viewMove(ctx) {
       const msg = `${out.checked} ${plural(out.checked, "passage")} ${out.checked === 1 ? "was" : "were"} compared with each other and with your answer. ` +
         (out.added ? `${out.added} new ${plural(out.added, "disagreement")} found.` : "No new disagreement was found.") +
         (out.left_out ? ` ${out.left_out} more ${plural(out.left_out, "passage")} ${out.left_out === 1 ? "was" : "were"} left out: there are too many to compare at once.` : "") +
-        (out.dropped ? ` ${out.dropped} ${plural(out.dropped, "pair")} Claude returned named a passage it was not given and ${out.dropped === 1 ? "was" : "were"} dropped.` : "");
+        (out.dropped ? ` ${out.dropped} ${plural(out.dropped, "pair")} ${maker()} returned named a passage it was not given and ${out.dropped === 1 ? "was" : "were"} dropped.` : "");
       if (out.added) { await loadDocs(); toast(msg); } else { checkOut.textContent = msg; checkOut.hidden = false; }
     }, checkErr));
     fill(docs, 
@@ -91,6 +93,19 @@ export async function viewMove(ctx) {
     if (s.status === "new") { try { await setStatus(s, "kept"); } catch (e) { toast(e.message); } loadDocs(); }
   }
   loadDocs();
+
+  // ---- a decision of the PM's own, filed from this card onto the ledger ----
+  const decided = h("div", { class: "stack" });
+  const decideBox = h("details", { id: "decide-box" }, h("summary", { class: "small", text: "File a decision of your own" }));
+  async function loadDecisions() {
+    let out;
+    try { out = await get("/decisions?item_id=" + encodeURIComponent(id)); }
+    catch (e) { fill(decided, h("p", { class: "warnbox", text: "Your decisions filed from this move could not be loaded. " + e.message })); return; }
+    if (!ctx.alive()) return;
+    fill(decided, out.decisions.length ? h("div", { class: "quotes" }, out.decisions.map(d => decisionCard(d, loadDecisions))) : null);
+  }
+  decideBox.append(h("div", { style: "margin-top:10px" }, decisionForm(id, () => { decideBox.open = false; loadDecisions(); })));
+  loadDecisions();
 
   // ---- how the answer changed ----
   const histBody = h("div", { class: "stack", style: "margin-top:10px" });
@@ -125,6 +140,9 @@ export async function viewMove(ctx) {
       h("p", { class: "small muted", text: "Goes into your brief under: " + secs.map(s => s.heading).join("; ") + "." })),
     h("section", { class: "card", id: "from-documents" }, h("h3", { text: "From your documents" }),
       h("p", { class: "small muted", text: "Exact lines from what you loaded, filed against this question. Keep the ones that matter and dismiss the rest. A line that belongs elsewhere can be filed against another question. The answer above stays yours." }), docs),
+    h("section", { class: "card", id: "own-decision" }, h("h3", { text: "A decision of your own" }),
+      h("p", { class: "small muted" }, "If this move ended in a decision you took, put it on the ", h("a", { href: "#ledger", text: "ledger" }), " with its day, and a day to look at it again if you want one. Today tells you when that day comes."),
+      decided, decideBox),
     history,
     h("div", { class: "row between" }, ix > 0 ? h("a", { class: "link", href: "#move/" + all[ix - 1].id, text: "Previous move" }) : h("span", {}), ix < all.length - 1 ? h("a", { class: "link", href: "#move/" + all[ix + 1].id, text: "Next move" }) : null),
   ];
@@ -148,7 +166,7 @@ export function conflictCard(c, onChange) {
   return h("div", { class: "conflict" },
     h("div", { class: "versus" }, side(c.a), side(c.b)),
     c.status === "open"
-      ? [field("Who could settle this?", note, "Claude only says these two disagree. Which one is right is for you to find out."),
+      ? [field("Who could settle this?", note, maker()[0].toUpperCase() + maker().slice(1) + " only says these two disagree. Which one is right is for you to find out."),
         h("div", { class: "row" }, h("button", { class: "btn small", type: "button", text: "Mark as settled", onclick: settle("settled") }))]
       : [h("p", { class: "small" }, "Settled", c.settled_note ? ": " + c.settled_note : "."), h("div", { class: "row" }, h("button", { class: "link small plain", type: "button", text: "Open it again", onclick: settle("open") }))],
     err);

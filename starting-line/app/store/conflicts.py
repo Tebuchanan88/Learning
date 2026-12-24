@@ -9,14 +9,17 @@ from . import answers, events, statements
 
 
 def add(conn: sqlite3.Connection, item_id: str, a_statement_id: int, *, b_statement_id: int | None = None,
-        b_answer_item_id: str | None = None) -> int | None:
+        b_answer_item_id: str | None = None, answer_text: str | None = None) -> int | None:
     """Record one disagreement. Side a is a statement; side b is another
     statement or the PM's answer to an item. Returns the new id, or None if
     either side does not exist, the two sides are the same, or the pair is
     already recorded (in either order, open or settled).
 
     A disagreement with the PM's answer is a judgement about the words the answer had
-    then, and those words are stored with it. The same line can be recorded against the
+    when it was judged, and those words are stored with it: `answer_text` is the answer as it
+    was sent to the model. The PM may have changed the answer while the model was working; the
+    card then shows the words that were judged and says the answer has changed since. Without
+    `answer_text` the answer as it is now is taken. The same line can be recorded against the
     answer again once the answer has changed."""
     if (b_statement_id is None) == (b_answer_item_id is None):
         return None
@@ -36,14 +39,16 @@ def add(conn: sqlite3.Connection, item_id: str, a_statement_id: int, *, b_statem
             return cur.lastrowid
         sentence = f"Two sources disagree on: {content.question(item_id)}"
     else:
-        answer = answers.get(conn, b_answer_item_id)
-        if not answer or not answer["text"].strip():
+        if answer_text is None:
+            answer = answers.get(conn, b_answer_item_id)
+            answer_text = answer["text"] if answer else ""
+        if not answer_text.strip():
             return None
         if conn.execute("SELECT 1 FROM conflicts WHERE item_id = ? AND a_statement_id = ? AND b_answer_item_id = ? AND answer_text = ?",
-                        (item_id, a_statement_id, b_answer_item_id, answer["text"])).fetchone():
+                        (item_id, a_statement_id, b_answer_item_id, answer_text)).fetchone():
             return None
         cur = conn.execute("INSERT INTO conflicts (item_id, a_statement_id, b_answer_item_id, answer_text, created_at) VALUES (?, ?, ?, ?, ?)",
-                           (item_id, a_statement_id, b_answer_item_id, answer["text"], clock.now()))
+                           (item_id, a_statement_id, b_answer_item_id, answer_text, clock.now()))
         sentence = f"A source disagrees with your answer to: {content.question(item_id)}"
     events.log(conn, "conflict_found", sentence, f"#move/{item_id}")
     return cur.lastrowid

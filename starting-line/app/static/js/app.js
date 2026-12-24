@@ -96,11 +96,16 @@ function viewLogin(me) {
   const pw = h("input", { type: "password", autocomplete: "current-password", required: true });
   const err = errorLine();
   const button = h("button", { class: "btn primary", type: "submit", text: "Sign in" });
+  const waiting = h("p", { class: "small muted", id: "login-waiting", hidden: true, role: "status", text: "Still waiting for the answer. After several wrong passwords, the answer to a wrong one is held back for up to a minute. The right password is answered at once." });
   const form = h("form", { class: "card", onsubmit: ev => {
     ev.preventDefault();
-    act(button, "Signing in…", async () => { await post("/login", { password: pw.value }); await boot(); }, err);
+    // The server answers the right password at once. Only the answer to a wrong one, after several, is held back: say so while it is.
+    waiting.hidden = true;
+    const slow = setTimeout(() => { waiting.hidden = false; }, 1500);
+    act(button, "Signing in…", async () => { await post("/login", { password: pw.value }); await boot(); }, err)
+      .finally(() => { clearTimeout(slow); waiting.hidden = true; });
   } }, h("h2", { text: "Sign in" }), h("p", { class: "muted", text: "This workspace belongs to one person. Enter its password." }),
-    me.reason ? h("p", { class: "warnbox", text: me.reason }) : null, field("Password", pw), err, h("div", { class: "row" }, button));
+    me.reason ? h("p", { class: "warnbox", text: me.reason }) : null, field("Password", pw), err, waiting, h("div", { class: "row" }, button));
   setTimeout(() => pw.focus(), 0);
   return form;
 }

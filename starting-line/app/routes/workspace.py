@@ -6,11 +6,11 @@ import re
 import sqlite3
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from .. import clock, content, db
+from .. import clock, content, db, security
 from ..ai import reading
 from ..ai.llm import status as llm_status
 from ..config import DEFAULT_MODEL, Config
@@ -77,6 +77,11 @@ def position_history(conn: sqlite3.Connection = Depends(get_conn)):
     return {"history": workspace.position_history(conn)}
 
 
+@router.get("/workspace/day-one-history")
+def day_one_history(conn: sqlite3.Connection = Depends(get_conn)):
+    return {"history": workspace.day_one_history(conn)}
+
+
 @router.delete("/workspace")
 def delete_workspace(body: DeleteIn, config: Config = Depends(get_config)):
     reading.reap(config)
@@ -90,7 +95,7 @@ def delete_workspace(body: DeleteIn, config: Config = Depends(get_config)):
             raise ApiError(409, "reading", "A document is still being read or checked for disagreements. Stop the reading or wait for it to finish, then delete.")
         workspace.wipe(conn)
     # after the commit: rebuild the file so that none of the deleted text is left in it
-    return {"deleted": True, "scrubbed": db.scrub(config.db_path)}
+    return db.delete_result(config.db_path)
 
 
 # ---- answers ----
@@ -133,6 +138,7 @@ class SeatIn(BaseModel):
     notes: str | None = Field(None, max_length=200000)
     asked: list[str] | None = Field(None, max_length=500)
     request: str | None = Field(None, max_length=20000)
+    questions: str | None = Field(None, max_length=20000)
 
 
 @router.get("/seats")
@@ -153,25 +159,29 @@ class SettingsIn(BaseModel):
     model: str | None = Field(None, max_length=100)
 
 
-def _settings_out(conn: sqlite3.Connection, config: Config) -> dict:
+def _settings_out(conn: sqlite3.Connection, config: Config, request: Request) -> dict:
+    """`sign_in_notes` and `storage_note` are sentences about where the app runs, for the owner to
+    act on: a proxy the server was not told to believe, a short password, a SQLite too old to
+    overwrite the search index. Empty when there is nothing to put right."""
     model, origin = settings.model(conn, config)
     return {"model": model, "model_source": origin, "default_model": DEFAULT_MODEL, "env_model": config.env_model,
-            "fake_llm": config.fake_llm, "password_required": bool(config.app_password), "claude": llm_status(config)}
+            "fake_llm": config.fake_llm, "password_required": bool(config.app_password), "claude": llm_status(config),
+            "sign_in_notes": security.notices(request, config), "storage_note": db.storage_note(config.db_path)}
 
 
 @router.get("/settings")
-def get_settings(conn: sqlite3.Connection = Depends(get_conn), config: Config = Depends(get_config)):
-    return _settings_out(conn, config)
+def get_settings(request: Request, conn: sqlite3.Connection = Depends(get_conn), config: Config = Depends(get_config)):
+    return _settings_out(conn, config, request)
 
 
 @router.put("/settings")
-def put_settings(body: SettingsIn, conn: sqlite3.Connection = Depends(get_conn), config: Config = Depends(get_config)):
+def put_settings(body: SettingsIn, request: Request, conn: sqlite3.Connection = Depends(get_conn), config: Config = Depends(get_config)):
     if body.model is not None:
         model = body.model.strip()
         if model and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:@\[\]/-]*", model):
             raise invalid("That does not look like a model name. Use a name such as claude-opus-5-6, or leave it empty for the default.")
         settings.put(conn, "model", model)  # empty goes back to the default
-    return _settings_out(conn, config)
+    return _settings_out(conn, config, request)
 
 
 # ---- export ----

@@ -3,7 +3,7 @@
 // from the obligations that were inherited. The PM edits, moves, reorders, removes and adds their own.
 import { h, fill, field, fmtDate, autoGrow } from "../dom.js";
 import { refsRow } from "../parts.js";
-import { loadVersions, saveDraft, draftControls, versionBar, sinceAdopted, adoptControls, draftNotes, DRAFT_RULE } from "./distill.js";
+import { loadVersions, saveDraft, draftControls, versionBar, sinceAdopted, adoptControls, draftNotes, untouchedNote, DRAFT_RULE } from "./distill.js";
 
 const HORIZONS = [["now", "Now"], ["next", "Next"], ["later", "Later"]];
 // The kind is worked out by the server from what an item cites, unless the PM placed it themselves.
@@ -17,7 +17,7 @@ function beforeCall(standing) {
   if (!b) return null;
   return h("p", { class: "note", id: "before-call" }, "On this starting line there is nothing to schedule until the go, change or stop call is made. ",
     h("a", { href: b.link, text: "Make that call first: " + b.question }),
-    " You can still draft a roadmap now. Until the call has an answer, Claude is asked to keep a draft to the first version.");
+    " You can still draft a roadmap now. Until the call has an answer, Claude is asked to keep a draft to the first version, and anything it places under Later is dropped and the draft says how many.");
 }
 
 /** Which adopted direction this roadmap follows from, or that it follows from none. */
@@ -56,8 +56,12 @@ export async function viewRoadmap(ctx) {
     open_questions: (i.open_questions || []).map(o => o.item_id || o) }))])) });
   // An item the PM adds gets its id from the server. Take ids back by position unless something moved meanwhile.
   // The kind comes back too: taking a reason off an item can change what it cites, and so which group it is in.
+  // Said beside Adopt while every word is still as Claude drafted it. The server works it out from what is stored.
+  const untouched = untouchedNote();
+  untouched.hidden = !(editable && d.untouched);
   const save = now => { const at = ++edits; return saveDraft(d, content, saved => {
     if (at !== edits) return;
+    untouched.hidden = !saved.untouched;
     let regroup = false;
     for (const [k] of HORIZONS) { const titled = (hz[k] || []).filter(i => i.title.trim()); (saved.content.horizons[k] || []).forEach((s, n) => {
       const item = titled[n]; if (!item) return;
@@ -132,8 +136,8 @@ export async function viewRoadmap(ctx) {
     head, beforeCall(standing), draftControls("roadmap", ctx, true),
     versionBar("roadmap", versions, d), sinceAdopted(d, "roadmap"), draftNotes(d, "line"),
     directionNote(d, standing),
-    h("p", { class: "small muted", id: "kinds-note", text: "Inside now, next and later, what follows from your direction is kept apart from what you inherited. An item follows from your direction when one of its reasons cites a sentence of it. It is an inherited obligation when it cites a commitment that was already made and not your direction. An item that cites neither is not yet tied to a direction. A sentence of your direction that repeats a promise already made carries an item that cites it into the first group." + (editable ? " You can place an item in another group yourself." : "") }),
+    h("p", { class: "small muted", id: "kinds-note", text: "Inside now, next and later, what follows from your direction is kept apart from what you inherited. An item follows from your direction when one of its reasons cites a sentence of it. It is an inherited obligation when it cites a commitment that was already made and not your direction. An item that cites neither is not yet tied to a direction. A sentence of your direction that itself cites only commitments already made repeats a promise and is not a choice, so an item that rests on such a sentence alone is shown as an inherited obligation." + (editable ? " You can place an item in another group yourself." : "") }),
     board,
-    adoptControls(d, "roadmap", ctx, "Adopt this roadmap", "Adopting keeps this version as a record, each item in the group it is in now. Later drafts are shown beside what has been loaded or changed since."),
+    adoptControls(d, "roadmap", ctx, "Adopt this roadmap", "Adopting keeps this version as a record, each item in the group it is in now. Later drafts are shown beside what has been loaded or changed since.", untouched),
   ];
 }

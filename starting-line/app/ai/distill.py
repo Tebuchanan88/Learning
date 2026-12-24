@@ -3,7 +3,11 @@ the passages filed from their documents. The PM edits and adopts them.
 
 Stored content:
   direction: {"sections": {value, in_the_way, will_do, will_not_do, change_my_mind: [{text, refs, origin}]},
-              "gaps": [{text, item_id}]}
+              "gaps": [{text, item_id}], "needs": [{text}]}
+             needs is the PM's own list of what the people they watched and spoke to need, in those
+             people's words. Only the PM writes it: no model is asked for it or shown it, it is not
+             numbered for citing and it is not part of "where you stand". A new draft starts with
+             the list as the newest version has it.
   roadmap:   {"horizons": {now, next, later: [{id, title, for_whom, outcome, why: [{text, refs}],
                                                open_questions: [item_id], origin, said, kind_mine}]},
               "from_direction": {"id", "version"} or None}
@@ -29,9 +33,9 @@ from ..grounding import direction_ref, direction_sentence, parse_ref
 from ..services import changes
 from ..store import answers, conflicts, distillations, sources, statements, workspace
 from . import prompts, schemas, shape, validate
-from .llm import LLM, Call
+from .llm import LLM, Call, maker
 
-CONTEXT_CHARS = 240_000  # of quoted passages sent with one draft
+CONTEXT_CHARS = 240_000  # of quoted passages sent with one draft, and of the adopted direction sent with a roadmap draft
 KIND_RANK = {"commitment": 0, "decision": 0, "request": 1, "risk": 1, "fact": 2, "opinion": 3, "question": 3}
 SECTION_NAMES = {
     "value": "Where the value is", "in_the_way": "What is in the way", "will_do": "What we will do",
@@ -89,7 +93,17 @@ def build_context(conn: sqlite3.Connection, route_id: str, direction: dict | Non
     # If there is more than fits: what the PM kept first, then by what a direction or a
     # roadmap most rests on (commitments and decisions before opinions). Never by recency.
     found.sort(key=lambda s: (s["status"] != "kept", KIND_RANK.get(s["kind"], 9), not s["item_ids"], s["id"]))
-    used, size = [], 0
+    # The adopted direction is sent first and counts toward the same cap as the passages: the
+    # sentences that fit, in the order they stand, and the passages get the room that is left.
+    # A sentence keeps its number whether or not the ones before it were sent.
+    cited_direction, size = [], 0
+    for e in direction_entries(direction) if with_direction else []:
+        if size + len(e["text"]) <= CONTEXT_CHARS:
+            cited_direction.append(e)
+            size += len(e["text"])
+    direction_left_out = (len(direction_entries(direction)) - len(cited_direction)) if with_direction else 0
+    direction_chars = size
+    used = []
     for s in found:
         if size + len(s["quote"]) > CONTEXT_CHARS:
             continue
@@ -113,7 +127,6 @@ def build_context(conn: sqlite3.Connection, route_id: str, direction: dict | Non
 
     route_items = content.items(route_id)
     parts, open_items = [], []
-    cited_direction = direction_entries(direction) if with_direction else []
     if cited_direction:
         parts.append(f"The direction the product manager adopted (version {direction['version']}). These sentences are theirs. "
                      "Cite one by its id when an item follows from it.")
@@ -126,6 +139,8 @@ def build_context(conn: sqlite3.Connection, route_id: str, direction: dict | Non
             texts[e["ref"]] = f"[{e['ref']}] (the direction the product manager adopted, {SECTION_NAMES[section]}) {e['text']}"
         entries += cited_direction
         parts.append("")
+    elif with_direction and direction:
+        parts += ["The product manager has adopted a direction, but it is too long to send, so no item can follow from it.", ""]
     elif with_direction:
         parts += ["The product manager has not adopted a direction yet, so no item can follow from one.", ""]
     for item in route_items:
@@ -163,11 +178,18 @@ def build_context(conn: sqlite3.Connection, route_id: str, direction: dict | Non
     if off_route:
         note.append(f"{off_route} of your answers {'is' if off_route == 1 else 'are'} to questions on the other starting line and {'was' if off_route == 1 else 'were'} not sent.")
     if left_out:
-        note.append(f"{left_out} filed passages were left out because the material was too long to send at once; "
-                    "what you kept, and commitments and decisions, were sent first.")
+        note.append(f"{left_out} filed {'passage was' if left_out == 1 else 'passages were'} left out because the material was too long to send at once; "
+                    "what you kept, and commitments and decisions, were sent first."
+                    + (" The direction you adopted took part of the room." if direction_chars else ""))
     if cited_direction:
         note.append(f"The direction you adopted (version {direction['version']}) was sent too, so an item can cite a sentence of it.")
-    elif with_direction:
+    if direction_left_out:
+        note.append(f"{direction_left_out} {'sentence' if direction_left_out == 1 else 'sentences'} of that direction {'was' if direction_left_out == 1 else 'were'} "
+                    "left out because the direction is too long to send whole, so no item can cite "
+                    f"{'it' if direction_left_out == 1 else 'them'}."
+                    if cited_direction else
+                    f"The direction you adopted (version {direction['version']}) is too long to send, so none of it was sent and no item can follow from it.")
+    if with_direction and not direction:
         note.append("You have not adopted a direction, so none was sent.")
     if unread:
         note.append("Not used, because they have not been read in full: " + ", ".join(f"\u201c{t}\u201d" for t in unread) + ".")
@@ -202,7 +224,7 @@ def _draft(config: Config, llm: LLM, model: str, kind: str) -> dict:
                                       payload={"entries": ctx["entries"], "open_items": ctx["open_items"]}), model)  # no session is open here
     note = list(ctx["note"])
     if early:
-        note.append("It was drafted before the go, change or stop call was made, so Claude was asked to keep to the first version.")
+        note.append(f"It was drafted before the go, change or stop call was made, so {maker(served)} was asked to keep to the first version.")
     if served.note(model):
         note.append(served.note(model))
     if kind == "direction":
@@ -210,13 +232,28 @@ def _draft(config: Config, llm: LLM, model: str, kind: str) -> dict:
         empty = not any(draft["sections"].values())
     else:
         draft, removed, blanked = validate.roadmap(out, ctx["texts"], ctx["item_ids"], ctx["product"])
-        empty = not any(draft["horizons"].values())
         draft["from_direction"] = {"id": adopted["id"], "version": adopted["version"]} if adopted else None
         if blanked:
             note.append(f"For {blanked} {'item' if blanked == 1 else 'items'}, who it is for was not written in the passages cited, so it was left empty for you.")
+        gone = len(draft["horizons"]["later"]) if early else 0
+        if gone:
+            # Asking is not enough: before the call nothing is scheduled beyond the first version, so nothing is kept under Later.
+            draft["horizons"]["later"] = []
+            note.append(f"{maker(served)[0].upper() + maker(served)[1:]} placed {gone} {'item' if gone == 1 else 'items'} under Later. {'It was' if gone == 1 else 'They were'} dropped, because before the "
+                        "go, change or stop call there is nothing to schedule beyond the first version. You can add an item there yourself.")
+        empty = not any(draft["horizons"].values())
+        if empty and gone:
+            note.append("Nothing else was drafted, so it is empty.")
+            empty = False
     if empty:
         note.append("Nothing in the draft could be tied to your material, so it is empty.")
+    # How much was drafted, so that taking a line, an item or a reason out counts as changing the draft.
+    draft["drafted_count"] = _drafted_count(kind, draft)
     with db.session(config.db_path) as conn:
+        if kind == "direction":
+            # The needs list is the PM's and stands from one version to the next: nothing drafts it.
+            earlier = distillations.find(conn, "direction")
+            draft["needs"] = _needs(earlier[0]["content"].get("needs")) if earlier else []
         saved = distillations.create(conn, kind, draft, model=served.model, removed_count=removed, context_note=" ".join(note))
         return shape_one(conn, saved)
 
@@ -238,20 +275,25 @@ def shape_one(conn: sqlite3.Connection, d: dict) -> dict:
     latest_direction = distillations.latest_adopted(conn, "direction") if d["kind"] == "roadmap" else None
     if d["kind"] == "direction":
         c = {"sections": {name: [shape.line(conn, l) for l in c.get("sections", {}).get(name, [])] for name in validate.SECTIONS},
-             "gaps": [{**g, "question": content.question(g["item_id"]), "link": f"#move/{g['item_id']}"} for g in c.get("gaps", [])]}
+             "gaps": [{**g, "question": content.question(g["item_id"]), "link": f"#move/{g['item_id']}"} for g in c.get("gaps", [])],
+             "needs": _needs(c.get("needs"))}
     else:
         from_direction = _from_direction(conn, c.get("from_direction"), latest_direction)
         frozen = d["status"] == "adopted"
-        horizons = {}
+        horizons, backfill = {}, {}
         for horizon in validate.HORIZONS:
             horizons[horizon] = []
             for item in c.get("horizons", {}).get(horizon, []):
                 why = [shape.line(conn, l) for l in item.get("why", [])]
                 rests = [b for b in ("guess", "told", "seen", "document", "direction") if any(b in l["rests_on"] for l in why)]
                 cites = [c for l in why for c in l["cited"]]
+                # A sentence of the direction that only repeats a commitment already made is a promise, not a
+                # choice: citing it counts as citing that commitment, and does not make the item follow.
+                chosen = any(c["type"] == "direction" and not c["repeats_commitment"] for c in cites)
+                promised = ["commitment" for c in cites if c["type"] == "direction" and c["repeats_commitment"]]
                 # Nothing follows from a direction this roadmap was not drafted with, whatever was adopted since.
-                worked = validate.item_kind(bool(from_direction) and any(c["type"] == "direction" for c in cites),
-                                            [c["kind"] for c in cites if c["type"] == "statement"], item.get("said", ""))
+                worked = validate.item_kind(bool(from_direction) and chosen,
+                                            [c["kind"] for c in cites if c["type"] == "statement"] + promised, item.get("said", ""))
                 # Where the PM put it wins, with the same exception.
                 mine = item.get("kind_mine") if item.get("kind_mine") in validate.ITEM_KINDS else ""
                 if mine == "follows" and not from_direction:
@@ -260,9 +302,29 @@ def shape_one(conn: sqlite3.Connection, d: dict) -> dict:
                 # An adopted roadmap is a record: each item stays in the group it was adopted in.
                 if frozen and item.get("kind_adopted") in validate.ITEM_KINDS:
                     kind = worked = item["kind_adopted"]
+                elif frozen:
+                    backfill[item.get("id")] = kind  # adopted before groups were stored: this one is kept from now on
                 horizons[horizon].append({**item, "why": why, "rests_on": rests, "kind": kind, "kind_worked": worked, "kind_mine": mine,
+                                          "edited": _edited(item),
                                           "open_questions": [{"item_id": i, "question": content.question(i), "link": f"#move/{i}"} for i in item.get("open_questions", [])]})
+        if backfill:
+            _store_groups(conn, d, backfill)
         c = {"horizons": horizons, "from_direction": from_direction}
+    if d["kind"] == "direction":
+        all_lines = [l for name in validate.SECTIONS for l in c["sections"][name]]
+        untouched = bool(all_lines) and all(l.get("origin") == "drafted" for l in all_lines)
+    else:
+        items = [i for h in validate.HORIZONS for i in c["horizons"][h]]
+        all_lines = [l for i in items for l in i["why"]]
+        untouched = bool(items) and all(i.get("origin") == "drafted" and not i["edited"] for i in items) \
+            and all(l.get("origin", "drafted") == "drafted" for l in all_lines)
+    # Taking out a drafted line, item or reason is a change too. A draft stored before the count was kept has none.
+    drafted_count = d["content"].get("drafted_count")
+    if isinstance(drafted_count, int) and _drafted_count(d["kind"], d["content"]) < drafted_count:
+        untouched = False
+    c["drafted_count"] = drafted_count
+    if d["status"] == "adopted":
+        untouched = bool(d["content"].get("adopted_as_drafted"))  # as it was on the day; None for a version adopted before this was kept
     adopted = distillations.latest_adopted(conn, d["kind"])
     since = None
     if adopted and (d["status"] == "draft" or adopted["id"] == d["id"]):
@@ -275,7 +337,35 @@ def shape_one(conn: sqlite3.Connection, d: dict) -> dict:
         if standing and standing != (position_text(adopted) if adopted else "").strip():
             replaces = standing
     return {**d, "content": c, "since_adopted": since, "section_names": SECTION_NAMES if d["kind"] == "direction" else None,
-            "replaces_position": replaces}
+            "replaces_position": replaces, "untouched": untouched, "review": shape.review_note(conn, all_lines, d["kind"])}
+
+
+def _drafted_count(kind: str, c: dict) -> int:
+    """The lines of a direction, or the items and reasons of a roadmap, that are still as drafted
+    (origin 'drafted'). Stored when the draft is made; fewer later means the PM took some out."""
+    if kind == "direction":
+        return sum(1 for name in validate.SECTIONS for l in c.get("sections", {}).get(name, []) if l.get("origin", "drafted") == "drafted")
+    items = [i for h in validate.HORIZONS for i in c.get("horizons", {}).get(h, []) if i.get("origin", "drafted") == "drafted"]
+    return len(items) + sum(1 for i in items for l in i.get("why", []) if l.get("origin", "drafted") == "drafted")
+
+
+def _edited(item: dict) -> bool:
+    """True when the PM changed the title, the outcome or who it is for on an item Claude drafted.
+    `drafted_as` holds the words as drafted, from the first edit on."""
+    was = item.get("drafted_as")
+    return bool(was) and any(item.get(k, "") != was.get(k, "") for k in ("title", "outcome", "for_whom"))
+
+
+def _store_groups(conn: sqlite3.Connection, d: dict, kinds: dict) -> None:
+    """A roadmap adopted before each item's group was stored: store the group each item is in now,
+    so that it cannot shift later. Done the first time such a roadmap is read. If this read
+    cannot write (another writer is in the way), the next one does it."""
+    stored = {**d["content"], "horizons": {h: [{**i, "kind_adopted": kinds[i.get("id")]} if i.get("id") in kinds and i.get("kind_adopted") not in validate.ITEM_KINDS else i
+                                               for i in items] for h, items in d["content"].get("horizons", {}).items()}}
+    try:
+        distillations.keep_record(conn, d["id"], stored)
+    except sqlite3.OperationalError:
+        pass
 
 
 def _from_direction(conn: sqlite3.Connection, stored: dict | None, latest: dict | None) -> dict | None:
@@ -310,6 +400,16 @@ def _real_refs(conn: sqlite3.Connection, refs, direction: bool = False) -> list[
     return kept
 
 
+def _needs(incoming) -> list[dict]:
+    """The PM's own list of what people need, in those people's words: plain lines, nothing else kept."""
+    out = []
+    for need in (incoming if isinstance(incoming, list) else [])[:MAX_LINES]:
+        text = _text(need.get("text") if isinstance(need, dict) else need)
+        if text:
+            out.append({"text": text})
+    return out
+
+
 def _lines(conn: sqlite3.Connection, incoming, drafted: set[str], direction: bool = False) -> list[dict]:
     out = []
     for line in (incoming if isinstance(incoming, list) else [])[:MAX_LINES]:
@@ -325,7 +425,7 @@ def apply_edit(conn: sqlite3.Connection, d: dict, incoming: dict) -> dict:
     stored = d["content"]
     if d["kind"] == "direction":
         sections = incoming.get("sections") if isinstance(incoming.get("sections"), dict) else {}
-        new = {"sections": {}, "gaps": []}
+        new = {"sections": {}, "gaps": [], "drafted_count": stored.get("drafted_count")}
         for name in validate.SECTIONS:
             drafted = {l["text"] for l in stored.get("sections", {}).get(name, []) if l.get("origin") == "drafted"}
             new["sections"][name] = _lines(conn, sections.get(name), drafted)
@@ -333,10 +433,12 @@ def apply_edit(conn: sqlite3.Connection, d: dict, incoming: dict) -> dict:
         for gap in (incoming.get("gaps") if isinstance(incoming.get("gaps"), list) else [])[:MAX_LINES]:
             if isinstance(gap, dict) and _text(gap.get("text")) and gap.get("item_id") in allowed:
                 new["gaps"].append({"text": _text(gap["text"]), "item_id": gap["item_id"]})
+        # Sent without the list (an older page): it stays as it is stored.
+        new["needs"] = _needs(incoming["needs"] if "needs" in incoming else stored.get("needs"))
         return new
     horizons = incoming.get("horizons") if isinstance(incoming.get("horizons"), dict) else {}
     known = {i["id"]: i for h in validate.HORIZONS for i in stored.get("horizons", {}).get(h, [])}
-    allowed, seen, n, new = content.item_ids(), set(), 0, {"horizons": {}, "from_direction": stored.get("from_direction")}
+    allowed, seen, n, new = content.item_ids(), set(), 0, {"horizons": {}, "from_direction": stored.get("from_direction"), "drafted_count": stored.get("drafted_count")}
     for horizon in validate.HORIZONS:
         items = []
         for item in (horizons.get(horizon) if isinstance(horizons.get(horizon), list) else [])[:MAX_LINES]:
@@ -348,8 +450,12 @@ def apply_edit(conn: sqlite3.Connection, d: dict, incoming: dict) -> dict:
                 item_id = f"m{n}" if f"m{n}" not in known and f"m{n}" not in seen else None
             seen.add(item_id)
             before = known.get(item_id)
-            drafted = {l["text"] for l in before["why"]} if before and before.get("origin") == "drafted" else set()
-            why = [{"text": l["text"], "refs": l["refs"]} for l in _lines(conn, item.get("why"), drafted, direction=True)]
+            from_claude = bool(before) and before.get("origin") == "drafted"
+            # a reason is Claude's while its words are as drafted; one the PM wrote or reworded is theirs
+            drafted = {l["text"] for l in before["why"] if l.get("origin", "drafted") == "drafted"} if from_claude else set()
+            why = _lines(conn, item.get("why"), drafted, direction=True)
+            # the words as Claude drafted them, kept from the first edit so the page can say whether any were changed
+            drafted_as = (before.get("drafted_as") or {k: before.get(k, "") for k in ("title", "outcome", "for_whom")}) if from_claude else None
             opens = item.get("open_questions") if isinstance(item.get("open_questions"), list) else []
             opens = [o.get("item_id") if isinstance(o, dict) else o for o in opens]
             items.append({"id": item_id, "title": _text(item["title"], 300), "for_whom": _text(item.get("for_whom"), 300),
@@ -358,7 +464,8 @@ def apply_edit(conn: sqlite3.Connection, d: dict, incoming: dict) -> dict:
                           "origin": before["origin"] if before else "mine",
                           # what the model called it stays with the item; where the PM put it is theirs to change
                           "said": before.get("said", "") if before else "",
-                          "kind_mine": item.get("kind_mine") if item.get("kind_mine") in validate.ITEM_KINDS else ""})
+                          "kind_mine": item.get("kind_mine") if item.get("kind_mine") in validate.ITEM_KINDS else "",
+                          **({"drafted_as": drafted_as} if drafted_as else {})})
         new["horizons"][horizon] = items
     return new
 
@@ -389,6 +496,10 @@ def adopt(conn: sqlite3.Connection, distillation_id: int) -> dict:
         stored = {**d["content"], "horizons": {h: [{**i, "kind_adopted": kinds.get(i.get("id"), "untied")} for i in items]
                                                for h, items in d["content"].get("horizons", {}).items()}}
         distillations.update_content(conn, distillation_id, stored)
+        d = distillations.get(conn, distillation_id)
+    if d["status"] != "adopted":
+        # Whether a word was changed before adopting is part of the record.
+        distillations.update_content(conn, distillation_id, {**d["content"], "adopted_as_drafted": shape_one(conn, d)["untouched"]})
     adopted = distillations.adopt(conn, distillation_id)
     if d["kind"] == "direction" and d["status"] != "adopted":
         workspace.set_position(conn, text, replaced_by=f"direction version {d['version']}")

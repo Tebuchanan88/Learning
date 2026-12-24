@@ -45,7 +45,8 @@ def build(conn: sqlite3.Connection) -> dict | None:
     }
 
 
-RESTS = {"guess": "my guess", "told": "told", "seen": "seen myself", "document": "from a document", "direction": "my adopted direction"}
+# After "rests on": each is a noun phrase, so the line reads as a sentence.
+RESTS = {"guess": "my guess", "told": "what I was told", "seen": "what I saw myself", "document": "a document", "direction": "my adopted direction"}
 
 
 def _position(conn: sqlite3.Connection, position: str) -> list[dict]:

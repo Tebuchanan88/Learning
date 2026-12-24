@@ -249,12 +249,66 @@ MIGRATIONS: list[str] = [
         DELETE FROM search_index WHERE rowid = old.rowid * 4 + 3;
     END;
     """,
+    # 4: the PM's own decisions and the dates their beliefs are tested by; a debrief is a source
+    #    tied to a seat; the PM's own questions for a person; a speaker waits to be confirmed;
+    #    the day-one picture keeps what it said before; an Ask remembers whether anything matched.
+    """
+    CREATE TABLE decisions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        text TEXT NOT NULL,
+        decided_on TEXT NOT NULL,
+        look_again_on TEXT,
+        item_id TEXT NOT NULL DEFAULT '',
+        outcome TEXT NOT NULL DEFAULT '',
+        outcome_note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+    );
+    -- A line of the PM's answer to a "what must be true" question, with the date its test falls due.
+    -- Keyed by the line's own words: the answer stays the record of what the belief is.
+    CREATE TABLE belief_tests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_id TEXT NOT NULL,
+        text TEXT NOT NULL,
+        due_on TEXT,
+        outcome TEXT NOT NULL DEFAULT '',
+        outcome_note TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL,
+        UNIQUE (item_id, text)
+    );
+    CREATE TABLE day_one_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        text TEXT NOT NULL,
+        replaced_at TEXT NOT NULL
+    );
+    ALTER TABLE sources ADD COLUMN seat_id TEXT NOT NULL DEFAULT '';
+    ALTER TABLE seats ADD COLUMN questions TEXT NOT NULL DEFAULT '';
+    -- Speakers filed before this were accepted when the name was anywhere in the source. They stay,
+    -- shown as "attributed to" until the PM confirms or clears each one.
+    ALTER TABLE statements ADD COLUMN speaker_confirmed INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE chats ADD COLUMN matched INTEGER NOT NULL DEFAULT 1;
+    UPDATE chats SET matched = 0 WHERE context_note LIKE 'Nothing in your material matched the words of this question%';
+    """,
+    # 5: the sessions that were signed out, so that a copy of their cookie stops working. A digest of
+    #    the cookie, kept until the cookie would have run out. Not the PM's material: it is not in
+    #    DATA_TABLES, so it is not exported, and "Delete everything" does not bring a session back.
+    """
+    CREATE TABLE signed_out (token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
+    """,
+    # 6: a typed entry in the two histories remembers when it was last typed over, so one long sitting
+    #    is one entry. A debrief is the PM's own notes of a conversation: the person it was with is the
+    #    seat (seat_id), not the author, so the name that was stored as its author is taken off.
+    """
+    ALTER TABLE position_history ADD COLUMN typed_at TEXT;
+    ALTER TABLE day_one_history ADD COLUMN typed_at TEXT;
+    UPDATE sources SET author = '' WHERE seat_id <> '';
+    """,
 ]
 
 # Every table that holds the PM's data, in an order that is safe to empty.
 DATA_TABLES = [
     "conflicts", "statement_items", "statements", "mentions", "source_checks", "source_chunks", "sources",
-    "answer_history", "answers", "seats", "distillations", "chats", "events", "settings", "position_history", "workspace",
+    "answer_history", "answers", "seats", "distillations", "chats", "events", "settings", "position_history", "day_one_history",
+    "decisions", "belief_tests", "workspace",
 ]
 
 
@@ -307,7 +361,9 @@ def migrate(path: Path | str) -> int:
         try:  # the search index overwrites what is deleted from it too (SQLite 3.42 or later)
             conn.execute("INSERT INTO search_index (search_index, rank) VALUES ('secure-delete', 1)")
         except sqlite3.OperationalError:
-            pass  # an older SQLite: scrub() below still rebuilds the file after a delete
+            # An older SQLite. scrub() still merges the index and rebuilds the file after a delete;
+            # index_overwrites() is how the delete result and Settings come to say so.
+            log.warning("SQLite %s is older than 3.42: %s", sqlite3.sqlite_version, OLD_SQLITE)
         return done
     except BaseException:
         if conn.in_transaction:
@@ -315,6 +371,45 @@ def migrate(path: Path | str) -> int:
         raise
     finally:
         conn.close()
+
+
+OLD_SQLITE = ("The search index cannot overwrite the words of deleted text at the moment they are deleted, because the SQLite on this "
+              "machine is older than 3.42. They leave the file when it is rebuilt, which is tried after every delete.")
+NOT_REBUILT = ("The database file could not be rebuilt just now, because something else was using it, so the deleted text may "
+               "still be inside the file. The rebuild is tried again after the next delete.")
+
+
+def index_overwrites(path: Path | str) -> bool:
+    """True when the search index overwrites what is deleted from it (its secure-delete option,
+    SQLite 3.42 or later). Read from the index itself, not guessed from a version number."""
+    conn = connect(path)
+    try:
+        row = conn.execute("SELECT v FROM search_index_config WHERE k = 'secure-delete'").fetchone()
+        return bool(row and row[0])
+    except sqlite3.OperationalError:
+        return False
+    finally:
+        conn.close()
+
+
+def storage_note(path: Path | str) -> str:
+    """For Settings: what deleting cannot do on this machine, as a sentence. '' when there is nothing to say."""
+    return "" if index_overwrites(path) else OLD_SQLITE
+
+
+def delete_result(path: Path | str) -> dict:
+    """Call after a delete has been committed. Rebuilds the file and says what was done, with a
+    `note` only when deleted text may still be in the file."""
+    scrubbed = scrub(path)
+    notes = []
+    if not scrubbed:
+        notes.append(NOT_REBUILT)
+        if not index_overwrites(path):
+            notes.append("Words from it may also still be in the search index, because the SQLite on this machine is older than 3.42.")
+    out = {"deleted": True, "scrubbed": scrubbed}
+    if notes:
+        out["note"] = " ".join(notes)
+    return out
 
 
 def make_private(data_dir: Path) -> None:

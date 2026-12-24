@@ -1,8 +1,20 @@
 // People: the seats on the route, the names found in documents, and one person's page for preparing and taking notes.
 import { get, post } from "../api.js";
-import { h, fill, field, copy, act, errorLine, plural } from "../dom.js";
-import { route, findItem, seat, seatName, saveSeat, claudeReady } from "../state.js";
-import { itemList, claudeNote } from "../parts.js";
+import { h, fill, field, fmtDate, copy, act, errorLine, plural, todayIso } from "../dom.js";
+import { S, route, findItem, seat, seatName, saveSeat, claudeReady } from "../state.js";
+import { itemList, claudeNote, maker, titleDate } from "../parts.js";
+import { privacyLine, statusWords } from "./library.js";
+
+// The three prompts of a debrief, as the server files them (routes/ai.py DEBRIEF_PROMPTS).
+const DEBRIEF = [["said", "What did they say?", "In their words, as near as you have them."], ["surprised", "What surprised you?", "What you did not expect to hear. This is your reading, not theirs, so it is not sent to be read or put in the library: it is added to your notes for this seat, above, under the day."], ["asked_for", "What did they ask you for?", "Anything you now owe them, and by when if they said."]];
+// What each kind of comment on a question means, in a sentence.
+const PROBLEM = {
+  leading: "This may be a leading question: it suggests its own answer.",
+  hypothetical: "This asks what they would do, not what they did.",
+  future: "This asks about the future, and a prediction costs nothing to give.",
+  opinion: "This asks for an opinion where a past event would show more.",
+};
+const debriefDrafts = {};   // seat id -> what has been typed and not yet saved, so leaving the page does not lose it
 
 export async function viewPeople(ctx) {
   const r = route();
@@ -60,7 +72,8 @@ export function viewPerson(ctx) {
   draftBtn.addEventListener("click", () => act(draftBtn, "Drafting…", async () => {
     await saveSeat(c.id, { request: request.value }, true);
     const out = await post("/ai/draft-request/" + encodeURIComponent(c.id));
-    const removed = out.removed ? h("p", { class: "warnbox", text: `${out.removed} ${plural(out.removed, "sentence")} Claude wrote ${out.removed === 1 ? "was" : "were"} removed: ${out.removed === 1 ? "it" : "they"} went past three sentences or carried a number that is not in your setup.` }) : null;
+    const removedNote = out.removed ? h("p", { class: "warnbox", text: `${out.removed} ${plural(out.removed, "sentence")} ${maker(out.served_note || "")} wrote ${out.removed === 1 ? "was" : "were"} removed: ${out.removed === 1 ? "it" : "they"} went past three sentences or carried a number that is not in your setup.` }) : null;
+    const removed = [removedNote, out.served_note ? h("p", { class: "small muted served-note", text: out.served_note }) : null];
     draftOut.hidden = false;
     if (!out.draft) { fill(draftOut, h("p", { text: "Nothing usable came back. Write the request yourself in three lines: who you are, what you want to understand, and how long it will take." }), removed); return; }
     if (out.saved) { request.value = out.draft; saveSeat(c.id, { request: out.draft }, true); fill(draftOut, h("p", { class: "small muted", text: "Drafted into the box below. Change it until it sounds like you, then send it yourself." }), removed); return; }
@@ -84,6 +97,65 @@ export function viewPerson(ctx) {
   });
   const notes = h("textarea", { class: "tall", value: s.notes || "", oninput: ev => saveSeat(c.id, { notes: ev.target.value }) });
 
+  // ---- the PM's own questions, and Claude's check of them ----
+  const own = h("textarea", { id: "f-own-questions", value: s.questions || "", style: "min-height:90px", placeholder: "One question to a line.", oninput: ev => saveSeat(c.id, { questions: ev.target.value }) });
+  const checkOut = h("div", { class: "ai stack", id: "question-check", hidden: true }), checkErr = errorLine();
+  const checkBtn = h("button", { class: "btn small", type: "button", text: "Check my questions" });
+  checkBtn.addEventListener("click", () => {
+    if (!own.value.trim()) { checkOut.hidden = false; fill(checkOut, h("p", { text: "Write your own questions first, one to a line." })); return; }
+    act(checkBtn, "Reading your questions…", async () => {
+      await saveSeat(c.id, { questions: own.value }, true);
+      const out = await post("/ai/check-questions/" + encodeURIComponent(c.id));
+      checkOut.hidden = false;
+      fill(checkOut, h("span", { class: "eyebrow", text: "About your questions" }),
+        out.questions.map(q => h("div", { class: "stack tight checked", data: { comments: q.comments.length } }, h("p", { class: "say", text: q.text }),
+          q.comments.length ? q.comments.map(k => h("div", { class: "stack tight" },
+            h("p", { class: "small" }, PROBLEM[k.problem] || k.problem, k.quoted !== q.text ? [" About your words: ", h("mark", { text: k.quoted })] : null),
+            k.reworded ? h("p", { class: "small" }, "A question to consider in its place: ", h("span", { class: "say", text: k.reworded })) : null))
+            : h("p", { class: "small muted", text: "Nothing was raised about this one." }))),
+        out.dropped ? h("p", { class: "warnbox", text: `${out.dropped} ${plural(out.dropped, "comment")} ${maker(out.served_note || "")} wrote ${out.dropped === 1 ? "was" : "were"} dropped: ${out.dropped === 1 ? "it" : "they"} did not quote your question word for word.` }) : null,
+        out.rewordings_left_off ? h("p", { class: "warnbox", text: `${out.rewordings_left_off} suggested ${plural(out.rewordings_left_off, "rewording")} ${out.rewordings_left_off === 1 ? "was" : "were"} left off: ${out.rewordings_left_off === 1 ? "it was" : "they were"} not a question, or brought in a name or a number that is not in your questions.` }) : null,
+        out.served_note ? h("p", { class: "small muted served-note", text: out.served_note }) : null,
+        h("p", { class: "small muted", text: "Your questions are not changed. Each comment quotes your own words, and a rewording is only something to consider: take it, change it or leave your question as it is." }));
+    }, checkErr);
+  });
+
+  // ---- the debrief: notes on one conversation, saved as a source for this seat and day, and read like any other ----
+  const draft = debriefDrafts[c.id] || (debriefDrafts[c.id] = { said: "", surprised: "", asked_for: "", occurred_on: todayIso() });
+  const boxes = DEBRIEF.map(([key, label, help]) => field(label, h("textarea", { value: draft[key], style: "min-height:80px", data: { debrief: key }, oninput: ev => { draft[key] = ev.target.value; } }), help));
+  const day = h("input", { type: "date", value: draft.occurred_on, onchange: ev => { draft.occurred_on = ev.target.value; } });
+  const debriefErr = errorLine(), debriefOut = h("div", { class: "stack tight", id: "debrief-out" });
+  const debriefBtn = h("button", { class: "btn", type: "submit", text: "Save the debrief and read it" });
+  const earlier = h("div", { class: "stack tight", id: "debriefs" });
+  async function loadDebriefs() {
+    let out;
+    try { out = await get("/sources"); } catch (e) { return; }
+    if (!ctx.alive()) return;
+    const mine = out.sources.filter(x => x.seat_id === c.id);
+    fill(earlier, mine.length ? [h("p", { class: "small muted", text: "Debriefs saved for this seat:" }),
+      h("ul", { class: "filed" }, mine.map(x => h("li", {}, h("a", { href: "#library/" + x.id, text: titleDate(x.title, fmtDate(x.occurred_on)) }), " ", h("span", { class: "small muted", text: statusWords(x) })))) ] : null);
+    if (mine.some(x => x.status === "reading")) { const t = setTimeout(loadDebriefs, 1500); ctx.onCleanup(() => clearTimeout(t)); }
+  }
+  const debriefForm = h("form", { class: "card", id: "debrief-form", onsubmit: ev => {
+    ev.preventDefault();
+    if (!DEBRIEF.some(([key]) => draft[key].trim())) { debriefErr.textContent = "Write your notes under at least one of the three prompts first."; debriefErr.hidden = false; return; }
+    act(debriefBtn, "Saving…", async () => {
+      await saveSeat(c.id, { notes: notes.value }, true);   // what surprised you is added to these notes on the server: send what is typed first
+      const out = await post("/seats/" + encodeURIComponent(c.id) + "/debrief", draft);
+      debriefForm.querySelectorAll("textarea").forEach(t => { t.value = ""; });
+      Object.assign(draft, { said: "", surprised: "", asked_for: "" });
+      if (out.kept_as_note && out.seat) { S.seats[c.id] = { ...seat(c.id), notes: out.seat.notes }; notes.value = out.seat.notes; }
+      fill(debriefOut, out.reading
+        ? h("p", { class: "small" }, "Saved to the library as ", h("a", { href: "#library/" + out.source.id, text: titleDate(out.source.title, fmtDate(out.source.occurred_on)) }), ". It is being read now, and its lines are filed against your questions like those of any other source. Keep or dismiss them on the move cards.")
+        : out.source ? h("p", { class: "warnbox" }, out.message, " ", h("a", { href: "#library/" + out.source.id, text: "Open it in the library" }), ".") : null,
+        out.kept_as_note && (out.reading || !out.source) ? h("p", { class: "small", id: "debrief-kept", text: out.message }) : null);
+      loadDebriefs();
+    }, debriefErr);
+  } }, h("h3", { text: "Debrief" }),
+    h("p", { class: "small muted", text: "Straight after the conversation, while you still have their words. What they said and what they asked for are saved as a source of its own for this seat and day, and read like any document: the lines that matter are marked word for word and filed against your questions. What surprised you is yours, so it stays in your notes." }),
+    boxes, field("The day of the conversation", day), privacyLine(), claudeNote(), debriefErr, h("div", { class: "row" }, debriefBtn), debriefOut, earlier);
+  loadDebriefs();
+
   return [
     h("p", {}, h("a", { class: "link", href: "#people", text: "Back to people" })),
     h("section", { class: "stack" }, h("span", { class: "eyebrow", text: c.when }), h("h1", { text: n || c.who }), n ? h("p", { class: "muted", text: c.who }) : null, h("p", { class: "lede", text: c.why })),
@@ -91,9 +163,14 @@ export function viewPerson(ctx) {
       h("p", { class: "small muted", text: "Claude can draft three sentences from the role, the name, your product sentence and the topics below, and nothing else. Edit it and send it yourself." }),
       claudeReady() ? h("div", { class: "row" }, draftBtn) : claudeNote(), err, draftOut,
       field("Your request", request), h("div", { class: "row" }, h("button", { class: "btn small", type: "button", text: "Copy", onclick: () => copy(request.value, "Request copied") }))),
+    h("section", { class: "card", id: "own-questions" }, h("h3", { text: "Your own questions" }),
+      h("p", { class: "small muted", text: "Beside the route\u2019s questions below, write the ones you mean to ask. Claude can check them before the conversation: it points out a question that is leading, hypothetical or about the future, or that asks for an opinion where a past event would show more, and offers a rewording to consider. It quotes your words and does not change them." }),
+      field("Questions you mean to ask", own, "One to a line."),
+      claudeReady() ? h("div", { class: "row" }, checkBtn) : claudeNote(), checkErr, checkOut),
     h("section", { class: "card room" }, h("h3", { text: "In the room" }), h("p", { class: "small muted", text: "Say them in your own voice. Tap the circle when you have asked one." }),
       questions, h("div", { class: "note" }, h("strong", { text: "Listen for: " }), c.listenFor),
       field("Your notes", notes, "Write what they said in their words. Keep what you made of it for the answer boxes.")),
-    h("section", { class: "stack" }, h("h3", { text: "Afterwards: file what you heard" }), itemList(items)),
+    debriefForm,
+    h("section", { class: "stack" }, h("h3", { text: "Afterwards: write your own answers" }), itemList(items)),
   ];
 }

@@ -2,14 +2,14 @@
 import { get, post } from "../api.js";
 import { h, fill, field, fmtDate, act, errorLine, plural, toast } from "../dom.js";
 import { claudeReady } from "../state.js";
-import { SOURCE_KIND, claudeNote } from "../parts.js";
+import { SOURCE_KIND, claudeNote, maker, titleDate } from "../parts.js";
 
 /** The state of a source as a sentence. */
 export function statusWords(s) {
-  const dropped = s.dropped_count ? ` ${s.dropped_count} ${plural(s.dropped_count, "line or name", "lines or names")} Claude returned ${s.dropped_count === 1 ? "was" : "were"} not in the text word for word and ${s.dropped_count === 1 ? "was" : "were"} dropped.` : "";
+  const dropped = s.dropped_count ? ` ${s.dropped_count} ${plural(s.dropped_count, "line or name", "lines or names")} ${maker(s.read_note || "")} returned ${s.dropped_count === 1 ? "was" : "were"} not in the text word for word${s.seat_id ? ", or took in one of the app\u2019s own prompts," : ""} and ${s.dropped_count === 1 ? "was" : "were"} dropped.` : "";
   if (s.status === "pending") return "Added, not read yet." + (s.chunks_total > 1 ? ` It is long: it will be read in ${s.chunks_total} parts, each one a request to Claude.` : "");
   if (s.status === "reading") return (s.chunks_total > 1 ? `Reading part ${Math.min(s.chunks_done + 1, s.chunks_total)} of ${s.chunks_total}…` : "Reading…") + dropped;
-  if (s.status === "read") return `Read on ${fmtDate(s.read_at)}. ` + (s.chunks_total > 1 ? `All ${s.chunks_total} parts were read.` : "All of it was read.") + (dropped || " Nothing Claude returned had to be dropped.");
+  if (s.status === "read") return `Read on ${fmtDate(s.read_at)}. ` + (s.chunks_total > 1 ? `All ${s.chunks_total} parts were read.` : "All of it was read.") + (dropped || ` Nothing ${maker(s.read_note || "")} returned had to be dropped.`);
   const reason = s.error ? s.error.replace(/\.?$/, ".") + " " : "";
   return `Could not be read in full. ${reason}${s.chunks_done} of ${s.chunks_total} ${plural(s.chunks_total, "part")} ${s.chunks_done === 1 ? "was" : "were"} read; the rest was not.` + dropped;
 }
@@ -58,7 +58,7 @@ export async function viewLibrary(ctx) {
     const [first, ...rest] = readControls(s, fresh => { Object.assign(s, fresh); draw(); poll(); });
     return h("li", { class: "card", data: { source: s.id } },
       h("div", { class: "stack tight" }, h("h3", {}, h("a", { href: "#library/" + s.id, text: s.title })),
-        h("p", { class: "small muted" }, [SOURCE_KIND[s.kind], s.author, fmtDate(s.occurred_on), s.filename].filter(Boolean).join(" · "),
+        h("p", { class: "small muted" }, [s.seat_id ? "Your notes of a conversation" : SOURCE_KIND[s.kind], s.author, titleDate(s.title, fmtDate(s.occurred_on)) === s.title ? "" : fmtDate(s.occurred_on), s.filename].filter(Boolean).join(" · "),
           s.occurred_on ? null : [" · No date given. ", h("a", { href: "#library/" + s.id, text: "Set one" })])),
       status, s.note ? h("p", { class: "small muted", text: s.note }) : null, s.read_note ? h("p", { class: "small muted", text: s.read_note }) : null,
       s.check_note ? h("p", { class: "warnbox", text: s.check_note }) : null,

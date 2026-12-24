@@ -54,7 +54,8 @@ def basis_text(answer: dict) -> str:
 def put(conn: sqlite3.Connection, item_id: str, **fields) -> dict:
     """Set some fields of one answer. A change to the text, the basis or the
     source is written to the history; edits within ten minutes of each other
-    are one entry."""
+    are one entry, however long the run of them lasts (the page saves as the PM types, so a
+    long sitting must not leave half-typed words behind as an earlier answer)."""
     unknown = set(fields) - set(FIELDS)
     if unknown:
         raise ValueError(f"unknown answer fields: {sorted(unknown)}")
@@ -82,7 +83,7 @@ def _record(conn: sqlite3.Connection, item_id: str, after: dict, now: str) -> No
     last_two = rows(conn.execute("SELECT * FROM answer_history WHERE item_id = ? ORDER BY id DESC LIMIT 2", (item_id,)))
     last = last_two[0] if last_two else None
     values = (after["text"], after["basis"], after["source"])
-    if last and (clock.parse(now) - clock.parse(last["opened_at"])).total_seconds() <= COLLAPSE_MINUTES * 60:
+    if last and (clock.parse(now) - clock.parse(last["changed_at"])).total_seconds() <= COLLAPSE_MINUTES * 60:
         earlier = last_two[1] if len(last_two) > 1 else None
         if earlier and (earlier["text"], earlier["basis"], earlier["source"]) == values:
             conn.execute("DELETE FROM answer_history WHERE id = ?", (last["id"],))  # changed and changed back

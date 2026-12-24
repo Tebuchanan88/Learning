@@ -22,6 +22,10 @@ USER starting-line
 VOLUME ["/data"]
 EXPOSE 8000
 
-# APP_PASSWORD must be set. Behind a reverse proxy also set FORWARDED_ALLOW_IPS to the proxy's address
-# (uvicorn reads it), so each visitor is throttled on their own address and X-Forwarded-Proto is believed.
+# APP_PASSWORD must be set, and should be long: the right password always signs in at once and wrong ones are
+# only slowed (the answer is held back, up to 60 seconds), so nobody can be locked out and length is the defence.
+# Behind a reverse proxy also set FORWARDED_ALLOW_IPS to the proxy's address (uvicorn reads it), so that each
+# visitor's wrong passwords slow that visitor only and X-Forwarded-Proto is believed. If it is missing, the app
+# says so in this log at the owner's first proxied request and on its Settings page, with the address to set.
+# With no APP_PASSWORD nothing is served; local-only mode refuses anything that came through a proxy.
 CMD ["uvicorn", "--factory", "app.main:create_app", "--host", "0.0.0.0", "--port", "8000"]

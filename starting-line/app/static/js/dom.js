@@ -54,12 +54,13 @@ export function until(iso) {
 export const plural = (n, one, many) => n === 1 ? one : (many || one + "s");
 
 let toastT = 0;
-export function toast(msg) {
+// `ms` is how long it stays: longer for a sentence the PM has to read in full.
+export function toast(msg, ms = 4200) {
   const t = $("toast");
   t.textContent = msg;
   t.style.display = "block";
   clearTimeout(toastT);
-  toastT = setTimeout(() => { t.style.display = "none"; }, 4200);
+  toastT = setTimeout(() => { t.style.display = "none"; }, ms);
 }
 
 export async function copy(text, ok) {

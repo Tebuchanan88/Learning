@@ -138,7 +138,7 @@ def delete_source(source_id: RowId, config: Config = Depends(get_config)):
             raise ApiError(409, "reading", "This source is being read. Stop the reading or wait for it to finish, then remove it.")
         sources.delete(conn, source_id)
     # after the commit: rebuild the file so the removed text is not left in it
-    return {"deleted": True, "scrubbed": db.scrub(config.db_path)}
+    return db.delete_result(config.db_path)
 
 
 # ---- statements ----
@@ -149,6 +149,8 @@ class StatementIn(BaseModel):
     item_ids: list[str] | None = Field(None, max_length=60)
     outcome: Literal["", "done", "not_done", "dropped"] | None = None  # "" clears it
     outcome_note: str | None = Field(None, max_length=1000)
+    speaker_confirmed: bool | None = None  # true: the PM says this person did say it
+    speaker: Literal[""] | None = None     # "" takes the speaker off; a name cannot be typed in
 
 
 @router.get("/statements")
@@ -179,7 +181,8 @@ def patch_statement(statement_id: RowId, body: StatementIn, conn: sqlite3.Connec
             raise invalid("These are not questions on your route: " + ", ".join(unknown) + ".")
     updated = statements.update(conn, statement_id, status=body.status, due_on=body.due_on or None,
                                 clear_due=body.due_on == "", item_ids=body.item_ids,
-                                outcome=body.outcome, outcome_note=clean(body.outcome_note) if body.outcome_note is not None else None)
+                                outcome=body.outcome, outcome_note=clean(body.outcome_note) if body.outcome_note is not None else None,
+                                speaker_confirmed=body.speaker_confirmed, clear_speaker=body.speaker == "")
     if not updated:
         raise not_found("That statement")
     return updated

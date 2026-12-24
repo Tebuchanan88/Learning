@@ -178,7 +178,7 @@ def test_ask_cites_or_says_the_material_does_not_cover_it(started):
     mine = [line for line in body["answer"] if "a:A1.1" in line["refs"]]
     assert mine and mine[0]["rests_on"] == ["told"] and mine[0]["cited"][0]["type"] == "answer"
     nothing = started.post("/api/ai/ask", json={"question": "What about zebras?"}).json()
-    assert nothing["covered"] is False and nothing["answer"] == [] and "Claude was not asked" in nothing["context_note"]
+    assert nothing["covered"] is False and nothing["answer"] == [] and "the stand-in was not asked" in nothing["context_note"]
     assert started.post("/api/ai/ask", json={"question": "   "}).status_code == 422
     assert [c["question"] for c in started.get("/api/chats").json()["chats"]][:1] == ["What about zebras?"]
 
@@ -195,7 +195,7 @@ def test_ask_removes_uncited_sentences_and_counts_them(started):
     assert [l["text"] for l in body["answer"]] == ["This is supported."] and body["removed_count"] == 3
     started.app.state.llm = Scripted(ask=schemas.AskOut(covered=False, lines=[]))
     body = started.post("/api/ai/ask", json={"question": "What was said at the steering group in November?"}).json()
-    assert body["covered"] is False and "does not cover" in body["context_note"]
+    assert body["covered"] is False and body["matched"] is True and "None of the passages that matched answers the question." in body["context_note"]
 
 
 def test_direction_draft_edit_and_adopt(started):
@@ -218,7 +218,7 @@ def test_direction_draft_edit_and_adopt(started):
     edited = started.put(f"/api/distillations/{d['id']}", json={"content": d["content"]}).json()
     v = edited["content"]["sections"]
     assert v["value"][0]["origin"] == "mine" and v["value"][0]["refs"] == ["a:A1.1"] and v["value"][0]["rests_on"] == ["told"]
-    assert v["will_do"][-1] == {"text": "Meet every ward manager.", "refs": [], "origin": "mine", "rests_on": [], "cited": []}
+    assert v["will_do"][-1] == {"text": "Meet every ward manager.", "refs": [], "origin": "mine", "rests_on": [], "cited": [], "opinion_only": False, "note": ""}
     assert v["will_do"][0]["origin"] == "drafted"
     adopted = started.post(f"/api/distillations/{d['id']}/adopt").json()
     assert adopted["status"] == "adopted" and adopted["since_adopted"]["any"] is False

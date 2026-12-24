@@ -47,11 +47,11 @@ export async function viewToday(ctx) {
   const position = h("textarea", { value: ws.position || "", oninput: ev => saveWorkspace({ position: ev.target.value }) });
   const stand = h("section", { class: "card" },
     field("Where you stand today, in your own words", position,
-      (r.id === "A" ? "Three sentences: who it is for, what it is for, and what matters most next." : "The bet in one paragraph: who has the problem, how they cope today, and why this would be better.") + " It is supposed to be mostly guesses at first. Rewrite it whenever something you learn changes it."),
+      (r.id === "A" ? "Three sentences: who it is for, what it is for, and what matters most next." : "The bet in one paragraph: who has the problem, how they cope today, and why this would be better.") + " It is supposed to be mostly guesses at first. Rewrite it whenever something you learn changes it. What it said before is kept below."),
     h("p", { class: "small muted" }, "When your answers and documents have something to say, ", h("a", { href: "#direction", text: "draft a direction from them" }), " and adopt it here in your own words."),
     earlier.history.length ? h("details", { id: "position-history" }, h("summary", { class: "small", text: "Earlier versions of where you stood" }),
       h("div", { class: "stack", style: "margin-top:10px" }, earlier.history.map(x => h("div", { class: "stack tight" },
-        h("p", { class: "small muted", text: "Until " + fmtDate(x.replaced_at) + (x.replaced_by ? ", when you adopted " + x.replaced_by : "") }), h("p", { class: "pre", text: x.text }))))) : null);
+        h("p", { class: "small muted", text: "Until " + fmtDate(x.replaced_at) + (x.replaced_by ? ", when you adopted " + x.replaced_by : ", when you rewrote it") }), h("p", { class: "pre", text: x.text }))))) : null);
 
   return [
     h("section", { class: "stack" }, h("span", { class: "eyebrow", text: r.name }),

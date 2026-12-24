@@ -23,7 +23,8 @@ export async function viewBrief() {
   ];
 }
 
-export function viewTold() {
+export async function viewTold() {
+  const earlier = await get("/workspace/day-one-history");
   const filed = allItems().filter(i => (ans(i.id).text || "").trim());
   const told = h("textarea", { class: "tall", value: S.ws.day_one || "", placeholder: "One line per thing, with who told you.", oninput: ev => saveWorkspace({ day_one: ev.target.value }) });
   return [
@@ -31,7 +32,11 @@ export function viewTold() {
     h("section", { class: "stack" }, h("span", { class: "eyebrow", text: "Told and found" }), h("h1", { text: "What you were told, beside what you have found." }),
       h("p", { class: "muted", text: "Two columns to read side by side before a meeting. Nothing here is graded or counted." })),
     h("section", { class: "cols" },
-      h("div", { class: "card" }, field("What you were told at the start", told)),
+      h("div", { class: "card" }, field("What you were told at the start", told, "If you correct it, what it said before is kept below, as it is for your answers."),
+        earlier.history.length ? h("details", { id: "day-one-history" }, h("summary", { class: "small", text: "Earlier versions of what you were told" }),
+          h("div", { class: "stack", style: "margin-top:10px" }, earlier.history.map(x => h("div", { class: "stack tight" },
+            h("p", { class: "small muted", text: "Until " + fmtDate(x.replaced_at) }), h("p", { class: "pre", text: x.text }))),
+            h("p", { class: "small muted", text: "Newest first. Edits made within ten minutes of each other are kept as one." }))) : null),
       h("div", { class: "card" }, h("h3", { text: "What you have filed since" }), filed.length
         ? filed.map(i => h("div", { class: "stack tight" }, h("a", { class: "small", href: "#move/" + i.id, text: i.question }), h("p", { class: "pre", text: ans(i.id).text.trim() }), h("p", { class: "small muted", text: basisText(ans(i.id)) })))
         : h("p", {}, h("span", { class: "gap", text: "Nothing filed yet." }), " Your answers on each move appear here."))),

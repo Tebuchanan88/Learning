@@ -41,6 +41,16 @@ class QuestionsOut(BaseModel):
     questions: list[AnswerQuestion]
 
 
+class QuestionComment(BaseModel):
+    quoted: str
+    problem: Literal["leading", "hypothetical", "future", "opinion"]
+    reworded: str
+
+
+class QuestionCheckOut(BaseModel):
+    comments: list[QuestionComment]
+
+
 class RequestOut(BaseModel):
     sentences: list[str]
 
