@@ -8,12 +8,33 @@ from __future__ import annotations
 
 import re
 
-from ..grounding import SourceText, keep_cited, locate_quote
+from ..grounding import DIRECTION_SECTIONS, SourceText, keep_cited, locate_quote, parse_ref
 
 MAX_QUESTIONS = 3
 MAX_GAPS = 6
 HORIZONS = ("now", "next", "later")
-SECTIONS = ("value", "in_the_way", "will_do", "will_not_do", "change_my_mind")
+SECTIONS = DIRECTION_SECTIONS
+# A roadmap item follows from the adopted direction, is an obligation inherited with the product,
+# or is not yet tied to a direction.
+ITEM_KINDS = ("follows", "inherited", "untied")
+_SAID = {"follows_direction": "follows", "inherited_obligation": "inherited", "follows": "follows", "inherited": "inherited"}
+
+
+def item_kind(cites_direction: bool, cited_kinds: list[str], said: str = "") -> str:
+    """Which kind a roadmap item is, from what its reasons cite. `cited_kinds` holds, for each
+    statement cited, its kind ("commitment", "fact", ...). `said` is what the model called the
+    item, and settles one case only: an item that cites both a sentence of the direction and
+    a commitment. Otherwise the citations decide and the model's word counts for nothing:
+    it cites the direction, so it follows from it; it cites a commitment already made and
+    not the direction, so it is inherited; it cites neither, so it is tied to no direction."""
+    promised = "commitment" in cited_kinds
+    if cites_direction:
+        return "inherited" if promised and said == "inherited" else "follows"
+    return "inherited" if promised else "untied"
+
+
+def cites_direction(refs) -> bool:
+    return any((parse_ref(r) or ("",))[0] == "direction" for r in refs or [])
 
 
 def _dicts(value) -> list[dict]:
@@ -198,7 +219,9 @@ def roadmap(out, texts: dict[str, str], item_ids: set[str], also: str = "") -> t
     items left with none are removed and counted. Its title and outcome may
     carry no number and no name its reasons' references do not. "For whom" is kept only
     if those words are written in what the item cites; otherwise it is left
-    empty for the PM to fill, and counted in `blanked`.
+    empty for the PM to fill, and counted in `blanked`. `said` keeps what the
+    model called the item (follows or inherited); which kind it is shown as is
+    worked out from its citations when it is read out (item_kind).
     """
     data = out.model_dump() if hasattr(out, "model_dump") else dict(out or {})
     horizons, removed, blanked, n = {}, 0, 0, 0
@@ -220,7 +243,7 @@ def roadmap(out, texts: dict[str, str], item_ids: set[str], also: str = "") -> t
             items.append({
                 "id": f"r{n}", "title": title, "for_whom": for_whom, "outcome": outcome, "why": why,
                 "open_questions": [i for i in dict.fromkeys(item.get("open_questions") or []) if i in item_ids],
-                "origin": "drafted",
+                "origin": "drafted", "said": _SAID.get(item.get("kind") or "", ""),
             })
         removed += _count(data.get(horizon)) - len(_dicts(data.get(horizon)))
         horizons[horizon] = items

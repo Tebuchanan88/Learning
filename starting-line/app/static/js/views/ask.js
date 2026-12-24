@@ -26,7 +26,7 @@ export async function viewAsk() {
       const chat = await post("/ai/ask", { question: q.value.trim() });
       list.prepend(chatNode(chat)); empty.hidden = true; q.value = "";
     }, err);
-  } }, field("Your question", q, "Your library and your answers are searched for the words of the question. The closest passages go to Claude, which may answer only from them."), err,
+  } }, field("Your question", q, "Your library and your answers are searched for the words of the question. The closest passages go to Claude, which may answer only from them. Each citation shows where to check. It does not prove the sentence follows from it."), err,
     claudeReady() ? h("div", { class: "row" }, btn) : claudeNote());
   return [
     h("section", { class: "stack" }, h("span", { class: "eyebrow", text: "Ask" }), h("h1", { text: "Ask your material a question." }),

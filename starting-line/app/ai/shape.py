@@ -6,12 +6,13 @@ from __future__ import annotations
 import sqlite3
 
 from .. import content
-from ..grounding import parse_ref, rests_on
+from ..grounding import direction_sentence, parse_ref, rests_on
 from ..store import answers, statements
 
 
 def cited(conn: sqlite3.Connection, refs: list[str]) -> list[dict]:
-    """Each reference with what it points at now. A statement or answer that has
+    """Each reference with what it points at now. A sentence of an adopted direction comes
+    back as {"type": "direction", version, section, text, link}. A statement or answer that has
     since been removed comes back as {"ref", "type": "removed"}."""
     out = []
     for ref in refs or []:
@@ -22,6 +23,11 @@ def cited(conn: sqlite3.Connection, refs: list[str]) -> list[dict]:
                 out.append({"ref": ref, "type": "statement", "statement_id": s["id"], "quote": s["quote"], "kind": s["kind"],
                             "source_id": s["source_id"], "source_title": s["source_title"], "source_occurred_on": s["source_occurred_on"],
                             "source_added_at": s["source_added_at"], "speaker": s["speaker"], "link": f"#library/{s['source_id']}"})
+                continue
+        elif parsed and parsed[0] == "direction":
+            d = direction_sentence(conn, parsed[1])
+            if d:
+                out.append({"ref": ref, "type": "direction", **d, "link": f"#direction/{d['distillation_id']}"})
                 continue
         elif parsed:
             a = answers.get(conn, parsed[1])

@@ -2,7 +2,8 @@
 
     POST /distill/direction             draft a direction (job 6)
     POST /distill/roadmap               draft a roadmap (job 7)
-    GET  /distillations?kind=           every version, newest first
+    GET  /distillations?kind=           every version, newest first; for roadmap also "standing":
+                                        the adopted direction, and the route's call if it is still to be made
     GET  /distillations/{id}
     PUT  /distillations/{id}            the PM's edits to a draft: {"content": {...}}
     POST /distillations/{id}/adopt      adopt it; a direction also becomes workspace.position
@@ -46,7 +47,10 @@ def draft_roadmap(request: Request, config: Config = Depends(get_config)):
 def list_distillations(kind: str | None = None, conn: sqlite3.Connection = Depends(get_conn)):
     if kind and kind not in distillations.KINDS:
         raise invalid("That kind is not one of: direction, roadmap.")
-    return {"distillations": [distill.shape_one(conn, d) for d in distillations.find(conn, kind)]}
+    out = {"distillations": [distill.shape_one(conn, d) for d in distillations.find(conn, kind)]}
+    if kind == "roadmap":
+        out["standing"] = distill.roadmap_standing(conn)
+    return out
 
 
 @router.get("/distillations/{distillation_id}")

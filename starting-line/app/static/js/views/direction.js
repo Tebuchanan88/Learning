@@ -1,20 +1,23 @@
-// Direction: a draft from the PM's answers and documents, every line with what it rests on.
+// Direction: a draft from the PM's answers and documents, every line with what it cites.
 // The PM edits the words and adopts it as where they stand.
 import { h, autoGrow } from "../dom.js";
 import { refsRow } from "../parts.js";
-import { loadVersions, saveDraft, draftControls, versionBar, sinceAdopted, adoptControls, draftNotes } from "./distill.js";
+import { loadVersions, saveDraft, draftControls, versionBar, sinceAdopted, adoptControls, draftNotes, DRAFT_RULE } from "./distill.js";
 
 export async function viewDirection(ctx) {
   const { versions, current: d } = await loadVersions("direction", ctx.arg);
   const head = h("section", { class: "stack" }, h("span", { class: "eyebrow", text: "Direction" }), h("h1", { text: "Where the value is, and what you will do about it." }),
-    h("p", { class: "lede", text: "Drafted from your own answers and the lines filed from your documents. Every sentence shows what it rests on. Change the words until you would say them, then adopt it." }));
+    h("p", { class: "lede", text: "Drafted from your own answers and the lines filed from your documents. " + DRAFT_RULE + " Change them until you would say them aloud, then adopt it." }));
   if (!d) {
-    return [head, h("p", {}, h("span", { class: "gap", text: "No direction has been drafted yet." }), " It is drafted from the answers on your route and the lines kept from your library, so it is worth a few of each first."), draftControls("direction", ctx, false)];
+    return [head, h("p", {}, h("span", { class: "gap", text: "No direction has been drafted yet." }), " It is drafted from the answers on your route and the lines filed from what you loaded, the ones you kept first, so it is worth a few of each first."), draftControls("direction", ctx, false)];
   }
   const editable = d.status === "draft";
   const sections = d.content.sections;
   const content = () => ({ sections: Object.fromEntries(Object.entries(sections).map(([k, lines]) => [k, lines.filter(l => l.text.trim()).map(l => ({ text: l.text, refs: l.refs || [] }))])), gaps: d.content.gaps });
-  const save = now => saveDraft(d, content, null, now);
+  // Said beside Adopt while every line is still as Claude drafted it. A sentence, never a lock.
+  const untouched = h("p", { class: "small", id: "untouched-note", hidden: true, text: "You have not changed a word of this draft. Read each sentence against the line it cites before you adopt it. If you adopt it as it is, these words become where you stand." });
+  const mark = () => { const all = Object.values(sections).flat(); untouched.hidden = !editable || !all.length || all.some(l => l.origin !== "drafted"); };
+  const save = now => { mark(); return saveDraft(d, content, null, now); };
 
   function lineNode(name, line) {
     if (!editable) return h("div", { class: "dline" }, h("p", { class: "text", text: line.text }), refsRow(line, { shown: true }));
@@ -45,12 +48,13 @@ export async function viewDirection(ctx) {
   });
 
   const gaps = d.content.gaps || [];
+  mark();
   return [
     head, draftControls("direction", ctx, true),
     versionBar("direction", versions, d), sinceAdopted(d, "direction"), draftNotes(d, "sentence"),
     cards,
     gaps.length ? h("section", { class: "stack" }, h("h3", { text: "What your material does not answer yet" }),
       h("ul", { class: "sentences" }, gaps.map(g => h("li", {}, h("a", { href: g.link }, h("span", { class: "when", text: g.text }), g.question))))) : null,
-    adoptControls(d, "direction", ctx, "Adopt as where I stand", "Adopting keeps this version as a record and writes it into \u201cWhere you stand\u201d on Today and in your brief."),
+    adoptControls(d, "direction", ctx, "Adopt as where I stand", "Adopting keeps this version as a record and writes it into \u201cWhere you stand\u201d on Today and in your brief.", untouched),
   ];
 }

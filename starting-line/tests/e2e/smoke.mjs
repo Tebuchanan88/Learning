@@ -106,6 +106,8 @@ async function main() {
 
     await step("paste a meeting note and read it", async () => {
       await page.goto(base + "/#library");
+      // beside both the paste box and the upload box: where the text goes, and which names to take out first
+      for (const form of ["#paste-form", "#upload-form"]) assert.match(await page.locator(form + " .privacy").textContent(), /sent to the Claude API .*retention setting\. .*take out any name a person asked you to keep out/);
       await page.locator("#paste-form textarea").fill(NOTE);
       await page.locator("#paste-form").getByLabel("Title").fill("Kickoff notes");
       await page.locator("#paste-form").getByLabel("Who wrote or said it").fill("Sam Ortiz");
@@ -190,6 +192,10 @@ async function main() {
       await page.locator("#draft-btn").click();
       await page.locator("#draft-notes").waitFor();
       assert.match(await page.locator("#draft-notes").textContent(), /What was read: Drafted from/);
+      assert.match(await main$.locator(".lede").textContent(), /A draft is Claude\u2019s until you adopt it\. Adopting is your act: read each sentence against the line it cites and change the words first\. Each citation shows where to check/);
+      // while no word has been changed the page says so beside Adopt, and Adopt stays available
+      assert.match(await page.locator("#untouched-note").textContent(), /You have not changed a word of this draft\./);
+      assert.ok(await page.locator("#untouched-note").isVisible() && await page.locator("#adopt-btn").isEnabled());
       const first = page.locator(".dline").first();
       await first.locator(".ref").first().click();
       await first.locator(".refpanel").waitFor();
@@ -199,6 +205,7 @@ async function main() {
       await line.press("Control+End");
       await line.pressSequentially(" That is my reading.");
       await first.getByText("your words").waitFor();
+      assert.ok(await page.locator("#untouched-note").isHidden(), "the sentence goes once a word is changed");
       await saved();
       assert.ok(await first.locator(".cited li").count() >= 1, "the cited words are shown under the drafted line");
       assert.match(await page.locator("#replaces-note").textContent(), /This replaces what you wrote .*MY OWN WORDS: it is for field engineers\./);
@@ -214,9 +221,19 @@ async function main() {
 
     await step("draft a roadmap", async () => {
       await page.goto(base + "/#roadmap");
+      await page.locator("#draft-btn").waitFor();
+      assert.match(await page.locator("#direction-note").textContent(), /A roadmap drafted now is given the direction you adopted/);
+      assert.equal(await page.locator("#before-call").count(), 0, "route A has no note about a call to make first");
+      assert.match(await page.locator("#roadmap-lede").textContent(), /^Drafted from the direction you adopted, your answers and your documents\./);
       await page.locator("#draft-btn").click();
       await page.locator("#board .card").first().waitFor();
       assert.ok(await page.locator('#board [data-horizon="now"] .card').count() >= 1);
+      // the roadmap says which direction it was drafted with, and keeps the two kinds apart in words
+      assert.match(await page.locator("#direction-note").textContent(), /This roadmap was drafted with the direction you adopted on .* \(version 1\)\./);
+      await page.locator('#board [data-horizon="now"] [data-kind="inherited"] > p.eyebrow').getByText("Inherited obligations", { exact: true }).waitFor();
+      const chosen = page.locator('#board [data-horizon="next"] [data-kind="follows"]');
+      await chosen.locator("> p.eyebrow").getByText("Follows from your direction", { exact: true }).waitFor();
+      await chosen.locator(".cited li").first().getByText("your adopted direction, version 1").waitFor();
       await page.locator("#board .card").first().locator(".ref").first().click();
       await shots("08-roadmap");
       // move the first item from Now to Later, and add one of my own

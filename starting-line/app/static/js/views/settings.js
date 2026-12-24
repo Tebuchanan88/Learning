@@ -16,7 +16,7 @@ export async function viewSettings(ctx) {
     h("p", { class: claude.available ? "" : "warnbox", id: "claude-status", text: claude.available ? (claude.message || "Claude is ready.") : (claude.message || "No Claude credentials are configured.") }),
     h("p", { class: "small muted", text: `Reading, questions and drafts use ${st.model} (${where}).` }),
     field("Use a different model", model, "A model name such as claude-opus-5-6. Leave it empty to go back to " + (st.env_model || st.default_model) + "."), modelErr, h("div", { class: "row" }, modelBtn),
-    h("p", { class: "small muted", text: "What goes to Claude: the text of a source when you ask for it to be read, and the passages and answers a question or a draft is built from. Nothing else leaves the machine this runs on." }));
+    h("p", { class: "small muted", text: "What goes to Claude: the text of a source when you ask for it to be read, and the passages and answers a question or a draft is built from, with your one-sentence description of the product. A request for someone\u2019s time sends that person\u2019s name and role. A roadmap draft sends the direction you adopted. It goes to the Claude API and is kept there under your Anthropic account\u2019s retention setting. Take out any name a person asked you to keep out before you load their words. Nothing else leaves the machine this runs on." }));
 
   const current = () => { try { return localStorage.getItem("sl-theme") || "device"; } catch (e) { return "device"; } };
   const theme = h("div", { class: "choices" }, [["device", "Follow my device"], ["light", "Light"], ["dark", "Dark"]].map(([k, label]) =>

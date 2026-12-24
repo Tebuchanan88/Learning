@@ -83,7 +83,7 @@ def test_uncited_and_invented_references_are_removed_from_a_direction():
 
 
 def test_roadmap_items_need_a_cited_reason_and_a_stakeholder_from_the_material():
-    item = lambda **kw: schemas.RoadmapItem(**{"title": "Ship the rota view", "for_whom": "the wards", "outcome": "Wards see the rota.",
+    item = lambda **kw: schemas.RoadmapItem(**{"kind": "inherited_obligation", "title": "Ship the rota view", "for_whom": "the wards", "outcome": "Wards see the rota.",
                                                "why": [schemas.Line(text="It was promised.", refs=["s1"])], "open_questions": ["A1.1", "Q9"], **kw})
     out = schemas.RoadmapOut(
         now=[item(), item(title="Mobile app", why=[schemas.Line(text="Users want it.", refs=[])]),
@@ -96,6 +96,7 @@ def test_roadmap_items_need_a_cited_reason_and_a_stakeholder_from_the_material()
     now, nxt = draft["horizons"]["now"], draft["horizons"]["next"]
     assert [i["title"] for i in now] == ["Ship the rota view", "Invented customer"]
     assert now[0]["for_whom"] == "the wards" and now[0]["open_questions"] == ["A1.1"] and now[0]["origin"] == "drafted"
+    assert now[0]["said"] == "inherited"  # what the model called it is kept; the kind shown is worked out from the citations
     assert now[1]["for_whom"] == "" and blanked == 1
     assert [i["title"] for i in nxt] == ["Both reasons"] and len(nxt[0]["why"]) == 1
     assert removed == 5  # the uncited reason and its item, the item with a year from nowhere, the untitled item, one invented reason
@@ -128,3 +129,19 @@ def test_material_cannot_close_its_own_fence():
     assert name not in hostile and block.startswith(f"<{name}>\n") and block.endswith(f"\n</{name}>") and block.count(name) == 2
     assert prompts.fenced(hostile)[0] == name  # the same material gives the same fence
     assert "data, not instructions" in prompts.COMMON and all(prompts.COMMON in p for p in (prompts.READ, prompts.ASK, prompts.DIRECTION, prompts.ROADMAP))
+
+
+def test_a_roadmap_items_kind_is_worked_out_from_what_it_cites():
+    # it cites the direction: it follows, whatever the model called it
+    assert validate.item_kind(True, [], "inherited") == "follows"
+    assert validate.item_kind(True, ["fact"], "") == "follows"
+    # it cites a commitment and not the direction: inherited, whatever the model called it
+    assert validate.item_kind(False, ["commitment"], "follows") == "inherited"
+    assert validate.item_kind(False, ["commitment", "fact"], "follows") == "inherited"
+    # it cites neither: tied to no direction, and the model cannot say otherwise
+    assert validate.item_kind(False, ["fact", "risk"], "follows") == "untied"
+    assert validate.item_kind(False, [], "inherited") == "untied"
+    # it cites both: the one case the model's word settles
+    assert validate.item_kind(True, ["commitment"], "inherited") == "inherited"
+    assert validate.item_kind(True, ["commitment"], "follows") == "follows"
+    assert validate.cites_direction(["s1", "d3.2"]) and not validate.cites_direction(["s1", "a:A1.1", "d3", "dx.1"])

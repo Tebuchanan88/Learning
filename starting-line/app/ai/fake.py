@@ -112,12 +112,17 @@ class FakeLLM(LLM):
         )
 
     def _roadmap(self, p: dict) -> schemas.RoadmapOut:
+        # The stand-in calls everything follows_direction. The server works the kind out from the citations.
+        def item(e, lead="On record"):
+            return schemas.RoadmapItem(kind="follows_direction", title=_short(e["text"], 6), for_whom="", outcome="What is on record here is done.",
+                                       why=[schemas.Line(text=f"{lead}: {_short(e['text'], 14)}", refs=[e["ref"]])],
+                                       open_questions=p.get("open_items", [])[:1])
+
         def items(pick):
-            return [schemas.RoadmapItem(title=_short(e["text"], 6), for_whom="", outcome="What is on record here is done.",
-                                        why=[schemas.Line(text=f"On record: {_short(e['text'], 14)}", refs=[e["ref"]])],
-                                        open_questions=p.get("open_items", [])[:1]) for e in p["entries"] if pick(e)][:5]
+            return [item(e) for e in p["entries"] if pick(e)][:5]
+        chosen = [item(e, "Your direction says") for e in p["entries"] if e["type"] == "direction" and e.get("section") == "will_do"][:3]
         return schemas.RoadmapOut(
             now=items(lambda e: e.get("kind") == "commitment"),
-            next=items(lambda e: e.get("kind") in ("decision", "request") or e["type"] == "answer"),
+            next=chosen + items(lambda e: e.get("kind") in ("decision", "request") or e["type"] == "answer"),
             later=items(lambda e: e.get("kind") == "risk"),
         )

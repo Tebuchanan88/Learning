@@ -81,6 +81,7 @@ class DirectionOut(BaseModel):
 
 
 class RoadmapItem(BaseModel):
+    kind: Literal["follows_direction", "inherited_obligation"]
     title: str
     for_whom: str
     outcome: str

@@ -98,13 +98,21 @@ gaps: up to six of the route's questions that the material does not yet answer a
 
 ROADMAP = COMMON + """
 
-Your task now: draft a roadmap for the product from the product manager's own answers and from the passages filed from their documents. It is a first draft: they will edit it, move things, delete things and add their own.
+Your task now: draft a roadmap for the product from the direction the product manager has adopted, from their own answers and from the passages filed from their documents. It is a first draft: they will edit it, move things, delete things and add their own.
 
-Return three lists: now, next, later. Put an item in "now" only when the material shows it is already committed, already under way or already due. Each item has:
+The material may open with the direction they adopted. Each of its sentences has an id such as d3.2. The direction is their position, and the roadmap is how it is carried out. If the material says no direction has been adopted, no item can follow from one.
+
+Every item is one of two kinds, and the two are kept apart on the page:
+- follows_direction: the item carries out a sentence of the adopted direction. At least one of its reasons must cite that sentence by its d id.
+- inherited_obligation: the item is a commitment that was already made before any direction was chosen: a promise, a contract date, a renewal. At least one of its reasons must cite the passage where the commitment was made.
+The server works the kind out again from what the item cites, so an item called follows_direction that cites no sentence of the direction is not shown as following from it. Do not dress an inherited promise up as a choice, and do not cite the direction for an item it does not speak to.
+
+Return three lists: now, next, later. Put an item in "now" only when the material shows it is already committed, already under way or already due, or when the adopted direction says it is what will be done first. An inherited obligation with a date goes where its date puts it. Each item has:
+- kind: follows_direction or inherited_obligation.
 - title: a few words, in sentence case (only the first word and names capitalised).
 - for_whom: who it is for, as the material names them. An empty string if the material does not say.
 - outcome: one sentence on what changes for them when it is done.
-- why: one to three lines, each one sentence with refs: the ids of the entries it rests on (s12 for a passage from a document, a:A1.1 for the product manager's own answer). An item with no cited reason is thrown away.
+- why: one to three lines, each one sentence with refs: the ids of the entries it rests on (d3.2 for a sentence of the adopted direction, s12 for a passage from a document, a:A1.1 for the product manager's own answer). An item with no cited reason is thrown away.
 - open_questions: ids of the route's questions that would need an answer before this item is safe to commit to. Use only ids from the list.
 
 Draft only items the material supports. A short roadmap that is all grounded is better than a full one. Do not give dates or sizes that are not in the material."""

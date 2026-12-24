@@ -6,7 +6,7 @@
     "howItWorks": [
       "Pick your starting line, say who you will show your brief to, and name the date you will give them your view or your call. That meeting is the deadline everything builds toward. If you see them sooner, that earlier meeting is a move on the route with its own questions.",
       "The route gives you moves in order: a person to ask, a thing to look at, something to try, a decision to take. Each move says why now, the words to use, what a real answer sounds like and the trap. Each stage says what you can now decide.",
-      "You go and do the move, then bring back rough notes. You file what was said separately from what you made of it.",
+      "You go and do the move, then bring back rough notes. You file what was said separately from what you made of it. Before you load notes, take out any name the person asked you to keep out.",
       "Your answers fill a short brief. Every gap in it is written as an honest sentence with who you will ask. Every line carries one of three plain words for what it rests on: my guess (nobody told me), told once (someone said it, and the line names who), or seen (you watched it or hold the record). A second person saying the same adds a second name; it is still told. The word sits on its line and is never coloured, added up or summarised.",
       "You write your position on day one, mostly guesses, and it is challenged each time a new finding bears on it. Each stage ends with something you now owe someone: a line to hold, bad news to deliver, a no, a call. Nothing is locked, scored or counted."
     ]
@@ -41,7 +41,7 @@
       },
       {
         "name": "Debrief",
-        "does": "Paste or dictate rough notes under three prompts: what did they say, what surprised you, what did they ask you for. The notes are split into statements, each an exact piece of your own notes. For each you choose 'they said this' or 'this is my reading', and which route question it answers. Then, only when true: two statements that disagree are shown side by side with 'Who could settle this?'; names found in your notes are offered as people to add; any position sentence a new statement bears on is shown with 'Does it stand?'; and anything they asked you for is offered as an answer you owe, with a date."
+        "does": "Take out any name the person asked you to keep out, then paste or dictate rough notes under three prompts: what did they say, what surprised you, what did they ask you for. The notes are split into statements, each an exact piece of your own notes. For each you choose 'they said this' or 'this is my reading', and which route question it answers. Then, only when true: two statements that disagree are shown side by side with 'Who could settle this?'; names found in your notes are offered as people to add; any position sentence a new statement bears on is shown with 'Does it stand?'; and anything they asked you for is offered as an answer you owe, with a date."
       },
       {
         "name": "Brief",
@@ -57,7 +57,7 @@
       },
       {
         "name": "Share",
-        "does": "Private by default. A viewer link shows the brief only, never raw notes, people notes or the route. A contributor link is for one colleague who sits in on conversations and can add their own debrief notes under their name. A plain warning sits beside every paste box: remove names and personal details from tickets and emails before pasting."
+        "does": "Private by default. A viewer link shows the brief only, never raw notes, people notes or the route. A contributor link is for one colleague who sits in on conversations and can add their own debrief notes under their name. A plain warning sits beside every paste box: remove names and personal details from tickets and emails before pasting, and any name a person asked you to keep out of your notes."
       }
     ],
     "firstSitting": [
@@ -70,18 +70,20 @@
     ],
     "returningVisit": "The page opens on one next move and your position. Most often the move is a debrief, done on a phone in about five minutes straight after a conversation: paste notes, confirm the statements, mark each as said or my reading. Then the page shows only what the new statements touch: a disagreement side by side with 'Who could settle this?', or a position sentence with 'Does it stand?'. You keep or rewrite the sentence. When a stage's 'enough when' is met, the page shows what you can now decide and what you now owe, and the next move is the act of paying it: the line said, the person told, the no delivered. Before the meeting you named, the page offers the brief, 'Told versus found' and the answers you owe, so you walk in with what you found, what you think and what you need. After the first month, or between kick-off and the first user, the same loop slows to one move a week: one person watched again, one gap closed, one position checked. If a model call fails, the page says so, keeps your notes exactly as typed, and you file them by hand. If a paste is too long, the page says how much was read.",
     "aiDoes": [
-      "Splits pasted notes into separate statements. Each must be an exact piece of the pasted text; this is checked by matching the text, and anything that does not match is dropped before you see it.",
+      "Reads what you load (documents, meeting notes, emails, pasted text) and marks the lines that matter, each filed against the route questions it helps answer. Every line must be an exact piece of the text; this is checked by matching, and anything that does not match is dropped and you are told how many.",
       "For one route question at a time, puts two of your filed statements side by side when they appear to disagree, with both quotes and no summary of its own.",
       "Checks your questions before a conversation: points out leading, yes-or-no and 'would you...' questions and offers a rewording made from your own words.",
       "Drafts the three-line request for someone's time from the role, the reason on the move card and your own inputs. You edit and send it yourself.",
-      "Asks you questions about a draft position using only your own statements: 'Who told you this?', 'Who would see it differently?', 'Have you seen this or were you told it?'"
+      "Asks you up to three questions about an answer you have written, each pointing at your own words: 'Who told you this?', 'Who would see it differently?', 'Have you seen this or were you told it?' It does not answer them.",
+      "Answers a question you ask over your own material. Every sentence cites a line you loaded or an answer you wrote; a sentence that cites nothing is removed and you are told how many.",
+      "Drafts a direction and a roadmap from your answers and the lines filed from what you loaded, the ones you kept first, with a citation on every sentence of the direction and on every reason in the roadmap. A draft is Claude's until you adopt it. Adopting is your act: read each sentence against the line it cites and change the words first. The citation shows where to check; it does not prove the sentence follows."
     ],
     "aiNeverDoes": [
-      "Names or suggests a stakeholder, customer, competitor, fact, figure, segment or answer about your product. An empty seat stays a question.",
-      "Writes or tightens a line of the brief, a position, a no or a decision. The brief is your words in order.",
-      "Decides what a line rests on, chooses your next move, or ranks your gaps or your candidate moves. The basis word follows from what you attached; the next move is the first in the route's fixed order that is not waiting on someone, with the route's fixed reason.",
-      "Groups tickets or interview notes into user needs, says what a group of people have in common, summarises a disagreement or predicts what a person will say.",
-      "Counts, scores, totals or reports how much is done or how well you are doing. That includes tallies of basis words, of tickets by reason, or of how many lines changed.",
+      "Brings in a stakeholder, customer, competitor, fact, figure or segment that is not in your material. A name is offered only when it is written in a source you loaded, and a figure is kept only when it is in the line cited. An empty seat stays a question.",
+      "Takes a position for you. Claude reads, quotes, questions and drafts. A draft is Claude's until you adopt it. Adopting is your act: read each sentence against the line it cites and change the words first. Once adopted, the direction is what the brief shows as where you stand. Every other line of the brief is your own answer, in order.",
+      "Decides what a line rests on, or chooses your next move. The basis word is worked out from what the line cites or what you attached; the next move is the first in the route's fixed order that is not waiting on someone, with the route's fixed reason. A direction draft names up to six route questions your material does not answer, and a roadmap draft sorts items under now, next and later. Both are drafts to change, not rankings to accept.",
+      "Groups tickets or interview notes into user needs, counts or ranks needs, says what a group of people have in common, or predicts what a person will say. On a move card a disagreement is two quotes side by side with no summary. In an answer or a direction draft, Claude is asked to cite both sources when a sentence says they disagree. The server does not check that it did.",
+      "Counts, scores, totals or reports how much is done or how well you are doing. That includes tallies of basis words, of tickets by reason, or of how many lines changed. The only numbers shown are about the reading and drafting itself: how much was read or sent, and how many lines were removed or left out. None is a score.",
       "Fails quietly. If a call fails or a paste is cut short, the page says exactly what was and was not read, and nothing is half-filed."
     ]
   },
@@ -132,7 +134,12 @@
                 {
                   "kind": "ask",
                   "who": "Your line manager",
-                  "text": "How will you judge my first month? What would you not want me to touch yet? If the sponsor cannot be reached this week: the sponsor's questions above, in the same words."
+                  "text": "How will you judge my first month? What would you not want me to touch yet? If the sponsor cannot be reached this week: the sponsor's questions on this card, in the same words."
+                },
+                {
+                  "kind": "ask",
+                  "who": "Sponsor",
+                  "text": "Is there a figure or target this product is already reported against? Who is it reported to, and how often? May I see the last report?"
                 },
                 {
                   "kind": "try",
@@ -140,10 +147,10 @@
                   "text": "If the sponsor cannot be reached: send them a five-line note headed 'This is the mandate I am assuming. Correct me.' and work on it until corrected. If nobody will say they are the sponsor, ask your line manager: 'Who would be called if this product failed tomorrow?' That person is your sponsor until someone says otherwise, and 'no named sponsor' is the first line of your brief. Where two people give you different answers, write both down in their words and ask each: 'Who settles this?' Do not pick one yourself."
                 }
               ],
-              "goodAnswer": "One or two concrete situations with a date, a plain word on grow, hold or run down, and yes, no or 'tell me first' on the authority questions. Sent back in writing the same day with 'Have I got this right?'. Where sponsor and line manager differ, both answers are written down with who settles it.",
-              "example": "'By the September budget round I need to tell the operations board whether to keep funding it or fold it into the new workforce system. Hold it steady until then. Priorities are yours; tell me first before you stop anything or refuse a director. If I am away, my deputy signs.'",
+              "goodAnswer": "One or two concrete situations with a date, a plain word on grow, hold or run down, and yes, no or 'tell me first' on the authority questions. If the product is already reported against a figure or target, you know what it is, who reads it and how often, and you have asked for the last report. That figure is told once and read once; it is not something you start to keep up. All of it sent back in writing the same day with 'What have I got wrong?'. Where sponsor and line manager differ, both answers are written down with who settles it.",
+              "example": "'By the September budget round I need to tell the operations board whether to keep funding it or fold it into the new workforce system. Hold it steady until then. The board sees agency scheduler hours each quarter; my deputy holds that report and will send you the last one. Priorities are yours; tell me first before you stop anything or refuse a director. If I am away, my deputy signs.'",
               "trap": "Taking 'just get to grips with it' as the answer. Ask again with a date in the question. And do not assume the job title carries authority: it is whatever your sponsor will back when someone complains.",
-              "answerPrompt": "What I am here to do, by when, what I may decide alone, and who decides what I may not",
+              "answerPrompt": "What I am here to do, by when, any figure it is already reported against, what I may decide alone, and who decides what I may not",
               "feeds": [
                 "a-mandate",
                 "a-asks"
@@ -248,7 +255,7 @@
                 {
                   "kind": "look",
                   "who": "",
-                  "text": "What is already written: the roadmap slide, the wiki, the last three release notes, and the board or list of work in flight. Read each once. File every line as 'told once' with the document's name and date. Do not correct them and do not treat them as true."
+                  "text": "What is already written: the roadmap slide, the wiki, the last three release notes, the last report that goes upward, and the board or list of work in flight. Read each once. File every line as 'told once' with the document's name and date. Do not correct them and do not treat them as true."
                 },
                 {
                   "kind": "ask",
@@ -296,9 +303,9 @@
                   "text": "Book two things with the sponsor now: their first free slot, and the date you will give them your view (the date you named at the start, about four weeks out). If their first free slot is three weeks away, the two are one meeting: send the assumed mandate today and run the meeting in two halves, as the playback item describes."
                 }
               ],
-              "goodAnswer": "Every request sent with a name and a date against it. A record that does not exist is written down as a finding, not chased. The usage list, when it comes, is read once to choose who to watch; nothing here is kept up as a tally.",
+              "goodAnswer": "Every request sent with a name and a date against it. A record that does not exist is written down as a finding, not chased. The usage list, when it comes, is read once to choose who to watch, and again only on the two dates you set in the last stage; nothing here is kept up as a tally.",
               "example": "'Contract list asked of procurement, due Friday. No usage list exists; the service desk lead can say who contacts them most. My manager says branch managers must agree before I visit and will introduce me to two. The sponsor's first free slot is the 24th, so that is also the view date.'",
-              "trap": "Waiting until you know what you need before asking. Ask for the standard set today. Before pasting any export into the tool, remove names and personal details.",
+              "trap": "Waiting until you know what you need before asking. Ask for the standard set today. Before loading any export into the tool, remove names and personal details, and any name a person asked you to keep out.",
               "answerPrompt": "What I have asked for, from whom, and when it is due",
               "feeds": [
                 "a-open"
@@ -460,17 +467,27 @@
                 {
                   "kind": "try",
                   "who": "",
-                  "text": "Your opening line to each person: 'I am new and I am the one learning here, not you being checked. Please do what you would normally do and say what you are thinking as you go. I will not help, and I may ask why. May I take notes? They are for me.'"
+                  "text": "Your opening line to each person: 'I am new and I am the one learning here, not you being checked. Please do what you would normally do and say what you are thinking as you go. I will not help, and I may ask why. May I take notes? They are my working notes. I read them back with an AI tool, so the text is sent to that service and kept there for a time. What I take from them goes in a short brief my sponsor and the team read. I can leave your name out if you would rather, and I will not quote you by name without asking.' If they ask for that, write a role in your notes and no name, before anything is loaded."
                 },
                 {
                   "kind": "try",
                   "who": "",
                   "text": "When you cannot sit beside them (remote customers of a market product): a 30-minute call with their screen shared while they do a real task; or join the account manager's next scheduled call and listen; or ask them to send the file they keep alongside the product. For one who stopped: ask the account manager for the last three who left and ask each for 15 minutes on 'what do you use now?'"
+                },
+                {
+                  "kind": "ask",
+                  "who": "The person who has been deciding",
+                  "text": "I would like one engineer or the designer to come with me to the second or third visit, to watch and take notes, so the team hears a user first-hand. Who could be spared for an hour, and is that all right with you?"
+                },
+                {
+                  "kind": "try",
+                  "who": "",
+                  "text": "Then ask that person yourself: 'Will you come and watch with me on [day]? You say nothing and take notes. Afterwards I want to hear what you saw that I missed.' Tell whoever introduced you, and the person you are visiting, that two of you are coming. Your colleague's notes are handled as yours are, so say that in your opening line."
                 }
               ],
-              "goodAnswer": "Three named people booked through someone who agreed to it, each told why you are coming. If you can only get one this week, start with one. The usage list, if it exists, is what you chose them from.",
-              "example": "'The service desk lead named a branch that rings weekly, one that never does, and one whose scheduler went back to paper. The two branch managers my manager knows agreed and told their schedulers themselves; I rang the third. All three booked for next Thursday, when rotas are built.'",
-              "trap": "Going round the person who owns the relationship, letting your sponsor pick only the friendly ones, or waiting for all three before seeing the first.",
+              "goodAnswer": "Three named people booked through someone who agreed to it, each told why you are coming. If you can only get one this week, start with one. One engineer or the designer is coming to the second or third visit, agreed with the person who has been deciding. The usage list, if it exists, is what you chose them from.",
+              "example": "'The service desk lead named a branch that rings weekly, one that never does, and one whose scheduler went back to paper. The two branch managers my manager knows agreed and told their schedulers themselves; I rang the third. All three booked for next Thursday, when rotas are built. The technical lead agreed that one engineer comes with me to the second branch.'",
+              "trap": "Going round the person who owns the relationship, letting your sponsor pick only the friendly ones, waiting for all three before seeing the first, or taking someone from the team along without asking the person who places their work.",
               "answerPrompt": "Who I will watch, who introduced me, and who I could not reach",
               "feeds": [
                 "a-for",
@@ -503,7 +520,7 @@
                   "text": "Read 30 recent support requests yourself. For each, write in the margin what the person was trying to do, in their words, not the ticket category."
                 }
               ],
-              "goodAnswer": "What each person was trying to do, in their own words, with where the product failed them and what they keep alongside it. Each line marked seen or told once. Three people are three accounts: write 'the three I watched', not 'schedulers', until more people bear it out.",
+              "goodAnswer": "What each person was trying to do, in their own words, with where the product failed them and what they keep alongside it. Each line marked seen or told once. Any name a person asked you to keep out is taken out before the notes are loaded. Three people are three accounts: write 'the three I watched', not 'schedulers', until more people bear it out.",
               "example": "'The three schedulers I watched use it every Thursday to make sure no branch is short-staffed on Monday. Seen in all three branches: each keeps its own spreadsheet of one-off swaps, because a swap cannot be recorded. Told once, by one scheduler: regional managers open it once a month for one report.'",
               "trap": "Accepting a description of users from people who are not users, or asking users whether they like it. Watch what they do; what they tell you will be politer. And do not treat the spreadsheet as a discipline problem: it is the requirement nobody wrote down.",
               "answerPrompt": "What each person I watched was trying to get done, in their words, and what they keep alongside it",
@@ -519,12 +536,12 @@
                 {
                   "kind": "ask",
                   "who": "A person who uses it",
-                  "text": "If this were switched off on Monday, what would you do instead, and how bad would that be?"
+                  "text": "The last time it was down or unavailable, what did you do, and what did that cost you? If it has never been down: if this were switched off on Monday, what would you do instead?"
                 },
                 {
                   "kind": "ask",
                   "who": "The budget holder",
-                  "text": "If this were switched off on Monday, what would you notice first, and what would you do?"
+                  "text": "The last time it was down or unavailable, how did you hear, and what did you do? If you never heard: if this were switched off on Monday, what would you notice first?"
                 },
                 {
                   "kind": "ask",
@@ -542,9 +559,9 @@
                   "text": "Market product: what customers of the nearest alternatives complain about in public reviews, and what they praise that you lack. Read the complaints, not the feature lists."
                 }
               ],
-              "goodAnswer": "A plain split with the alternative each person named: who could not work, who would be mildly put out, who did not know they used it. 'Nobody uses that part' stays told once unless a record shows it.",
+              "goodAnswer": "A plain split with what each person did the last time it was unavailable, or the alternative they named: who could not work, who would be mildly put out, who did not know they used it. 'Nobody uses that part' stays told once unless a record shows it.",
               "example": "Internal: 'Schedulers: we could not open on Monday. A regional manager: I would ask the scheduler for the numbers. The technical lead believes nobody has opened the forecasting screens since last spring (told once; no usage record exists).' Market: 'Two cafe owners would go back to ringing each supplier. The group buyer would move to the wholesaler's own free ordering site, which is what the last three lost customers did.'",
-              "trap": "Asking whether a feature is useful. Everyone says yes. Ask what they would do without it, and hear 'we would manage' as useful news about where not to spend.",
+              "trap": "Asking whether a feature is useful. Everyone says yes. Ask what they did the last time they were without it, then what they would do, and hear 'we would manage' as useful news about where not to spend.",
               "answerPrompt": "Who would be stuck, who would manage, who would not notice, and what each would turn to",
               "feeds": [
                 "a-for",
@@ -682,7 +699,7 @@
                 {
                   "kind": "try",
                   "who": "",
-                  "text": "Say to each person: 'I have written that down in your words. I will tell you what I decide.' Then do tell them."
+                  "text": "Say to each person: 'I have written that down in your words. These are my working notes. I read them back with an AI tool, so the text is sent to that service and kept there for a time. What I decide goes in the brief my sponsor and the team read, and I can leave your name off it. I will tell you what I decide.' Then do tell them."
                 },
                 {
                   "kind": "ask",
@@ -828,7 +845,7 @@
           "name": "Take the lead",
           "when": "Weeks 3-4, then keep it true",
           "goal": "The people who matter have heard your view from you, argued with it, and seen a stop and a refusal that follow from it.",
-          "decisionUnlocked": "You can now decide: the one thing the product pushes on, what stops, and what you refuse. Enough when: someone else can repeat your view roughly right the next day. You now owe: an answer to everyone you gave a date to, one stop or recommended stop, and a date to look again.",
+          "decisionUnlocked": "You can now decide: the one thing the product pushes on, what stops, and what you refuse. Enough when: someone else can repeat your view roughly right the next day. You now owe: an answer to everyone you gave a date to, one stop or recommended stop, a date to look again, and two dates for what follows: the direction and the roadmap.",
           "items": [
             {
               "id": "A5.1",
@@ -848,22 +865,27 @@
                 {
                   "kind": "ask",
                   "who": "A person who uses it",
-                  "text": "I think this product mostly earns its keep by doing [this] for [people like you]. Does that sound right? What is the one thing that stops it being as useful as it could be?"
+                  "text": "Here is where I think this product earns its keep: doing [this] for [people like you]. Where is that wrong for you? Take the last time you used it: what was it for, and what got in the way?"
                 },
                 {
                   "kind": "ask",
                   "who": "The budget holder",
-                  "text": "I think what you are paying for is mostly [this], for [these people]. Is that how you see it? If I pushed on one thing this quarter, what would you want it to be, and what would you be content to see wait?"
+                  "text": "I think what you are paying for is mostly [this], for [these people]. How would you put it differently? Of what you have asked of this product this year, which one thing matters most to you this quarter, and what are you content to see wait?"
+                },
+                {
+                  "kind": "ask",
+                  "who": "The team, together",
+                  "text": "Before I pick: here are the candidates, each with what I saw and what I was only told. Which would you choose, and what am I missing?"
                 },
                 {
                   "kind": "decide",
                   "who": "",
-                  "text": "Pick one, with a because. Write 'not now' against the other two, each with a because. Mark the part of your view that rests on 'told once' or 'my guess'. If that part is whether people would use the change: draw it on one page in their words, show it to three of the people you watched, and ask each to walk through their last real day with it."
+                  "text": "Pick one, with a because. Write 'not now' against the other two, each with a because. Mark the part of your view that rests on 'told once' or 'my guess'. If that part is whether people would use the change: draw it on one page in their words, show it to three of the people you watched, and ask each to walk through their last real day with it. Then ask yourself: which kind of user have I not watched? Write the answer as a gap, with who could introduce you to one."
                 }
               ],
-              "goodAnswer": "Five sentences: who it is for and what for; where the value sits; what is in the way; the one thing you will push on and the two you will not, each with its because; the weakest part and how you will check it. Must-do dated items are listed separately so they are not mistaken for the direction.",
-              "example": "'Nearly all the value is schedulers avoiding short-staffed Mondays, which is what the director funds it for. It stops at one-off swaps, which cannot be recorded, so each branch I watched keeps a spreadsheet. Push on: recording swaps (seen in three branches; fits \"hold steady\"; the director calls it \"one system\"). Not now: the mobile version (told once, by one manager); the managers' report redesign (they would manage without). Weakest: only one scheduler said she would record swaps in the product. Check: sketch to three schedulers on Thursday. Must do anyway: the hosting notice date.'",
-              "trap": "Naming the most-used screen as the value, or choosing whatever your sponsor mentioned first. Something can be used daily and matter little, or once a quarter and be why the product is funded.",
+              "goodAnswer": "Five sentences: who it is for and what for; where the value sits; what is in the way; the one thing you will push on and the two you will not, each with its because; the weakest part and how you will check it. The team saw the candidates before you picked, and you can name a kind of user you have not watched. Must-do dated items are listed separately so they are not mistaken for the direction.",
+              "example": "'Nearly all the value is schedulers avoiding short-staffed Mondays, which is what the director funds it for. It stops at one-off swaps, which cannot be recorded, so each branch I watched keeps a spreadsheet. Push on: recording swaps (seen in three branches; fits \"hold steady\"; the director calls it \"one system\"). Not now: the mobile version (told once, by one manager); the managers' report redesign (they would manage without). The team would also choose swaps; an engineer pointed out that the approval step is the slow part. Weakest: only one scheduler said she would record swaps in the product. Not watched: anyone who schedules night shifts. Check: sketch to three schedulers on Thursday. Must do anyway: the hosting notice date.'",
+              "trap": "Naming the most-used screen as the value, choosing whatever your sponsor mentioned first, or picking alone and announcing it to a team that could have told you what you missed. Something can be used daily and matter little, or once a quarter and be why the product is funded.",
               "answerPrompt": "My view in five sentences, the candidates I set aside and why, and the part that rests on the least",
               "feeds": [
                 "a-position",
@@ -995,17 +1017,27 @@
                 {
                   "kind": "look",
                   "who": "",
-                  "text": "On that date, sit with the same people you watched in stage 3 doing the same task. Ask: 'Has anything changed for you since we last spoke?'"
+                  "text": "On that date, sit with the same people you watched in stage 3 doing the same task, and with one person you had not met, from a kind of user the first three did not cover. Ask each: 'Talk me through the last time you did this. What do you still keep alongside it?'"
                 },
                 {
                   "kind": "decide",
                   "who": "",
-                  "text": "The weekly habit, from week five: one move a week. One person watched again, one gap in the brief closed, or one position checked."
+                  "text": "The weekly habit, from week five: one move a week. One person watched, one gap in the brief closed, or one position checked. At least every other week the move is a person who uses the product. Take turns: one you have watched before, then one you have not met, from a kind of user the first three did not cover."
                 },
                 {
                   "kind": "ask",
                   "who": "Sponsor",
-                  "text": "I will bring this brief back to you on [date] with what has changed struck through. Is that the right interval for you?"
+                  "text": "I will bring this brief back to you on [date] with what has changed struck through. How often do you want to see it after that?"
+                },
+                {
+                  "kind": "ask",
+                  "who": "The budget holder",
+                  "text": "The last time funding was decided, what did you look at, and who held it? Will it be the same on [the date funding is next decided]? May I read it once now, so I know what it says today?"
+                },
+                {
+                  "kind": "look",
+                  "who": "",
+                  "text": "If a record already shows the behaviour across everyone (the usage list you asked for on day one, the complaints or support record), read it on two dates and no others: before the push starts and on the look-again date. Set the two readings beside what you watched. What the budget holder will look at is read once, now. None of it is a figure for you to keep up."
                 },
                 {
                   "kind": "try",
@@ -1013,10 +1045,50 @@
                   "text": "When the sponsor, the payer or someone the team relies on changes: give the new person the brief in their first week and ask 'What here is wrong or out of date?' That is how the next person avoids starting where you did."
                 }
               ],
-              "goodAnswer": "One or two things you will go and see with your own eyes, a date, the names of the people you will go back to, and a date the brief next goes in front of your sponsor.",
-              "example": "'If, six weeks after swaps ship, the three branches still keep their spreadsheets, the choice was wrong or the fix was. Back with the same three schedulers on 1 March. Brief back to the sponsor at the end of each month.'",
-              "trap": "Turning this into a set of measures or a regular report. The answer is a person to go and watch again, not a figure to collect.",
-              "answerPrompt": "What I would see if I was wrong, who I will go back to, and when the brief is next shown",
+              "goodAnswer": "One or two things you will go and see with your own eyes, a date, the names of the people you will go back to and the kind of user you will add, and a date the brief next goes in front of your sponsor. One line says what the budget holder will look at on the funding date and who holds it: told once, read once, not kept up.",
+              "example": "'If, six weeks after swaps ship, the three branches still keep their spreadsheets, the choice was wrong or the fix was. Back with the same three schedulers on 1 March, and with one who schedules night shifts, whom I have not met. The service desk's record of swap questions read once now and once on 1 March. At the September budget round the director will look at agency scheduler hours, which her deputy holds; read once, last quarter's. Brief back to the sponsor at the end of each month.'",
+              "trap": "Turning this into a set of measures or a regular report. The answer is a person to go and watch, not a figure to collect. A figure someone else already holds is read on the dates you set and no others, and is not yours to keep up. And do not go back only to the three you already know: they were told about the fix.",
+              "answerPrompt": "What I would see if I was wrong, who I will go back to and who I will add, what the budget holder will look at, and when the brief is next shown",
+              "feeds": [
+                "a-position",
+                "a-open"
+              ]
+            },
+            {
+              "id": "A5.6",
+              "question": "What is due after the playback, and where is this heading?",
+              "why": "A sponsor who has agreed the one thing you will push on will soon ask where it leads. Two dates agreed now mean the direction and the roadmap arrive when they are expected, and nobody asks for either in a corridor before it is ready.",
+              "moves": [
+                {
+                  "kind": "ask",
+                  "who": "Sponsor",
+                  "text": "Two dates, so you know what to expect from me and when. At about day 60 I will bring you a written direction: where the value is, what is in the way, what we will and will not do, and what would change my mind. At about day 90 I will bring a roadmap that follows from it: now, next and later, with the promises I inherited kept apart from what I chose. Which two dates suit you, and who else should see each one before it is settled?"
+                },
+                {
+                  "kind": "decide",
+                  "who": "",
+                  "text": "Write one sentence of longer aim: 'If the one thing works, within [two or three years] [these people] can [do this].' Mark it 'my guess'. It gives 'later' on the roadmap something to follow from. One sentence, not a vision document."
+                },
+                {
+                  "kind": "ask",
+                  "who": "Sponsor",
+                  "text": "Here is my one sentence on where this is heading. What would you change in it, and what is your boss expecting that it leaves out?"
+                },
+                {
+                  "kind": "try",
+                  "who": "",
+                  "text": "For the first date, open the Direction screen. It drafts from your answers and the lines filed from what you loaded, the ones you kept first. A draft is Claude's until you adopt it. Adopting is your act: read each sentence against the line it cites and change the words first. Change them until you would say them aloud, then adopt it."
+                },
+                {
+                  "kind": "try",
+                  "who": "",
+                  "text": "For the second date, open the Roadmap screen once the direction is adopted, so the draft follows from it. Keep inherited obligations and dated risks apart from what follows from your direction. Move, rewrite and remove items, then adopt it. Write both dates down as answers you now owe your sponsor."
+                }
+              ],
+              "goodAnswer": "Two dates the sponsor has said back to you: the direction adopted at about day 60 and a roadmap at about day 90. One sentence of longer aim, corrected by the sponsor or still marked as your guess. You know both start as drafts on the Direction and Roadmap screens, and that each is Claude's until you adopt it: you read every sentence against the line it cites and change the words first.",
+              "example": "'Agreed at the playback: the direction on the 22nd of next month and the roadmap a month after, each to the sponsor first and the team the next day. Longer aim, my guess, with her correction: \"Within two years every region builds its rota in one place and no branch keeps a swap spreadsheet.\" She added that the board expects agency schedulers gone by then. On the roadmap the hosting renewal and the March promise will sit as inherited, apart from swaps.'",
+              "trap": "Bringing a roadmap to the playback because someone asked for one, or letting the two dates go unsaid so the brief becomes the plan by default. And do not adopt a draft you have not checked line by line: a citation shows where to check, it does not show the sentence is right.",
+              "answerPrompt": "The two dates I agreed with my sponsor, my one sentence of longer aim, and what has to be settled before each date",
               "feeds": [
                 "a-position",
                 "a-open"
@@ -1108,12 +1180,13 @@
           "id": "ca-lead",
           "who": "The person who has been deciding",
           "why": "They have been doing your job. See them before the team and before any user, so decisions pass to you with their help. You come back to them for anything that touches how the work is placed.",
-          "when": "Days 1-2, then whenever work is placed, paused or routed",
+          "when": "Days 1-2, then whenever work is placed, paused or routed, or you want to take one of the team to a user",
           "itemIds": [
             "A1.2",
             "A1.3",
             "A1.5",
             "A2.2",
+            "A3.1",
             "A4.3",
             "A4.5",
             "A5.3",
@@ -1160,12 +1233,13 @@
           "id": "ca-team",
           "who": "The team, together",
           "why": "They need your first words before rumours fill the gap, and they hold the promises and worries nobody wrote down.",
-          "when": "Days 2-3 for first words, promises and worries; week 2 for who asked for the work and the first small fix",
+          "when": "Days 2-3 for first words, promises and worries; week 2 for who asked for the work and the first small fix; week 3 to see the candidates before you pick",
           "itemIds": [
             "A2.1",
             "A2.2",
             "A4.1",
-            "A4.5"
+            "A4.5",
+            "A5.1"
           ],
           "listenFor": "Dates given to outsiders that the team does not believe, and work nobody can name a requester for. Silence after 'who is this for?' is an answer."
         },
@@ -1197,12 +1271,13 @@
           "id": "ca-sponsor",
           "who": "Sponsor",
           "why": "Only they can confirm the mandate, your authority and whether the product is being grown or run down, and they hear what is at risk before anyone outside does.",
-          "when": "Their first free slot; work on the assumed mandate until then. Again in days 3-5 with what is at risk, and after the playback to agree when they next see the brief",
+          "when": "Their first free slot; work on the assumed mandate until then. Again in days 3-5 with what is at risk, and after the playback to agree when they next see the brief and the two dates that follow, for the direction and the roadmap",
           "itemIds": [
             "A1.1",
             "A2.3",
             "A4.3",
-            "A5.5"
+            "A5.5",
+            "A5.6"
           ],
           "listenFor": "What their own boss is asking them. Adjectives ('more strategic') are not an answer; a situation with a date is."
         },
@@ -1255,11 +1330,12 @@
           "id": "ca-payer",
           "who": "The budget holder",
           "why": "They decide whether the product continues, and what they think they are buying is rarely what users value.",
-          "when": "Week 2",
+          "when": "Week 2; again in week 3 to test your view, and after the playback for what they will look at on the funding date",
           "itemIds": [
             "A3.3",
             "A3.4",
-            "A5.1"
+            "A5.1",
+            "A5.5"
           ],
           "listenFor": "What would make them stop paying, and the date and place of the next funding decision."
         },
@@ -1434,7 +1510,7 @@
                 {
                   "kind": "ask",
                   "who": "Sponsor",
-                  "text": "Do you agree these would be reasons to stop? And the other side: what size of result would make this an obvious yes, and what would make it not worth the bother? What else is competing for this money or these people?"
+                  "text": "Here are the conditions the sceptic and I wrote. Which of them would you not accept as a reason to stop, and what is missing? And the other side: what size of result would make this an obvious yes, and what would make it not worth the bother? What else is competing for this money or these people?"
                 }
               ],
               "goodAnswer": "The doubt in the doubter's own words, two or three dated conditions they and the sponsor agreed in advance, and the sponsor's bar in the sponsor's words.",
@@ -1543,7 +1619,7 @@
                 {
                   "kind": "ask",
                   "who": "Whoever owns the relationships",
-                  "text": "I want to hear how [activity] works for five of your [customers or staff]. I am not selling and will not mention a product. What would you need from me to be comfortable? Would you rather be on the call? What may I tell them about who sees my notes?"
+                  "text": "I want to hear how [activity] works for five of your [customers or staff]. I am not selling and will not mention a product. What would you need from me to be comfortable? Would you rather be on the call? What may I tell them about who sees my notes? I read them back with an AI tool, so the text is sent to that service and kept there for a time. What I take from them goes in a short brief my sponsor reads, and I can leave names out."
                 },
                 {
                   "kind": "try",
@@ -1553,7 +1629,7 @@
                 {
                   "kind": "try",
                   "who": "",
-                  "text": "The first thing you say in every conversation: 'May I take notes? They are for me[, and the person who introduced us will see them]. I will not quote you by name without asking.' Say exactly what you agreed with whoever owns the relationship. Record only if they say yes."
+                  "text": "The first thing you say in every conversation: 'May I take notes? They are my working notes[, and the person who introduced us will see them]. I read them back with an AI tool, so the text is sent to that service and kept there for a time. What I take from them goes in a short brief my sponsor reads. I can leave your name out if you would rather, and I will not quote you by name without asking.' Say exactly what you agreed with whoever owns the relationship. Record only if they say yes. If they ask for their name to be left out, write a role in your notes and no name, before anything is loaded."
                 },
                 {
                   "kind": "ask",
@@ -1566,9 +1642,9 @@
                   "text": "After three conversations, look at who you have spoken to. If they all came through one route or are all one kind of person, find the next two another way: a trade group, a directory, another site. If the owner of the relationship refuses, write it down with who refused and tell your sponsor the same day: 'Either you open this door or the brief will say the \"who\" rests on strangers only.' If nobody first-hand can be reached in your first two days, talk to someone in support or sales who heard it directly, and file it as told once."
                 }
               ],
-              "goodAnswer": "Five people who fit the 'who', reached by at least two different routes, at least two of them people nobody picked for you. You can say how each was found, and each was told who sees the notes.",
-              "example": "'Two clinic owners through account managers, who asked to be copied on my notes; I told both owners so. One through a physiotherapist I know. Two from eighteen messages to members of a regional practitioners' group. The borrowed engineer sat in on two calls.'",
-              "trap": "Counting conversations with friends and colleagues as the five, or promising people a summary of what others said when you agreed to keep notes private. If friends are all you can reach, use them only for introductions.",
+              "goodAnswer": "Five people who fit the 'who', reached by at least two different routes, at least two of them people nobody picked for you. You can say how each was found, and each was told who sees the notes and that an AI tool reads them.",
+              "example": "'Two clinic owners through account managers, who asked to be copied on my notes; I told both owners so, and that I read my notes back with an AI tool; one asked to be left unnamed, so she is 'owner, two-practitioner clinic' in my notes. One through a physiotherapist I know. Two from eighteen messages to members of a regional practitioners' group. The borrowed engineer sat in on two calls.'",
+              "trap": "Counting conversations with friends and colleagues as the five, or promising people a summary of what others said when you told each of them who would see the notes, or loading notes that still carry a name someone asked you to keep out. If friends are all you can reach, use them only for introductions.",
               "answerPrompt": "Who I spoke to, how I found each, what I told them about my notes, and who I could not reach",
               "feeds": [
                 "b-bet",
@@ -1598,7 +1674,7 @@
                 {
                   "kind": "try",
                   "who": "",
-                  "text": "If they ask what you are building: 'I honestly do not know yet, which is why I am asking.' Write notes in their words and debrief within the hour."
+                  "text": "If they ask what you are building: 'I honestly do not know yet, which is why I am asking.' Write notes in their words and debrief within the hour. Before you load the notes, take out any name the person asked you to keep out."
                 },
                 {
                   "kind": "ask",
@@ -1663,7 +1739,7 @@
                 {
                   "kind": "ask",
                   "who": "A person with the problem",
-                  "text": "To the next person: I have noticed this seems worse where [what you saw]. Is that true for you?"
+                  "text": "To the next person, after their own story and before you say what you noticed: when was this at its worst for you, and when was it no trouble at all? What was different? Only then: I have noticed it seems worse where [what you saw]. How was it the last time for you?"
                 },
                 {
                   "kind": "decide",
@@ -1697,7 +1773,7 @@
                 {
                   "kind": "ask",
                   "who": "A person with the problem",
-                  "text": "If you wanted something to fix this, what would have to happen? Who would you need to ask? Whose budget would it come from? When did you last get your organisation to pay for something you wanted? Would you introduce me to that person?"
+                  "text": "When did you last get your organisation to pay for something you wanted? What had to happen, who did you have to ask, and whose budget did it come from? Who decided that time? Would you introduce me to them?"
                 },
                 {
                   "kind": "ask",
@@ -1707,12 +1783,12 @@
                 {
                   "kind": "ask",
                   "who": "A person who decides or pays",
-                  "text": "What would you need to see to approve something like this? Who could say no? What did you last approve that was like this, and what made that one easy?"
+                  "text": "What did you last approve that was like this? What did you need to see first, who could have said no, and what made it easy or hard? What would you need to see for this one?"
                 },
                 {
                   "kind": "ask",
                   "who": "The manager whose team's work would change (internal product)",
-                  "text": "Whose work changes if this exists, and do they know? Who owns the system or spreadsheet this would replace? If people were told to use it, what would they do to get round it?"
+                  "text": "Whose work changes if this exists, and do they know? Who owns the system or spreadsheet this would replace? The last time your team was told to use something new, what did people do to get round it?"
                 },
                 {
                   "kind": "decide",
@@ -1736,7 +1812,7 @@
                 {
                   "kind": "ask",
                   "who": "A person who decides or pays",
-                  "text": "Why have you not fixed this already? What happens if it is still the same in a year? If something better appeared tomorrow, what would make moving to it a pain?"
+                  "text": "Why have you not fixed this already? What has leaving it as it is cost you over the last year? The last time you changed how you do something like this, what made moving a pain?"
                 },
                 {
                   "kind": "ask",
@@ -1771,7 +1847,7 @@
                 {
                   "kind": "ask",
                   "who": "Whoever would sell, set up or support it",
-                  "text": "Would you sell this, or roll it out? What would you need in order to do so? Today, what does it take to win and set up one customer or one team like this: whose time, and roughly how many days?"
+                  "text": "Today, what does it take to win and set up one customer or one team like this: whose time, and roughly how many days? What did the last new thing you were asked to sell or roll out need from you? What would you need before you took this one on?"
                 },
                 {
                   "kind": "ask",
@@ -1854,7 +1930,7 @@
                 {
                   "kind": "ask",
                   "who": "A person with the problem",
-                  "text": "To three of the people who have it worst: last time you told me about [their story]. Here is a rough sketch. Walk me through what you would have done with this that day. What is missing that would stop you using it?"
+                  "text": "To three of the people who have it worst: last time you told me about [their story]. Here is a rough sketch. Walk me through what you would have done with this that day. What did you need that day that is not here?"
                 }
               ],
               "goodAnswer": "One sentence a user recognises as their own problem being dealt with, two or three ways considered, and reactions that include what is missing. People reaching for their own diary to try it is a real reaction; 'looks nice' is a polite one.",
@@ -1894,7 +1970,7 @@
                 {
                   "kind": "ask",
                   "who": "A person with the problem",
-                  "text": "To anyone who said no: what would have made this a yes?"
+                  "text": "To anyone who said no: what stopped you? What did you do about the problem this week instead?"
                 }
               ],
               "goodAnswer": "One test of the right kind, run once, with the line written beforehand and agreed by the sponsor, and the result written within a day as what named people did and said. You state which belief it changes and which is now weakest.",
@@ -1964,7 +2040,7 @@
                 {
                   "kind": "ask",
                   "who": "A first user",
-                  "text": "Would you use an early version and tell us what is wrong with it? If you had only [this one thing], would you use it next week? What is missing that would stop you?"
+                  "text": "A rough first version is due between [dates]. It does [this one thing] and nothing else. Will you hold an hour with me in the week it arrives, to use it on a real case while I watch? May I put a marker in your diary for [earliest date] now, to move if the date moves? Thinking of the last time it happened: what did you need that day that this leaves out?"
                 },
                 {
                   "kind": "ask",
@@ -1982,7 +2058,7 @@
                   "text": "Tell each person whose request is out yourself, including everyone you gave the holding line to in week one: 'We are starting with [group] because that is where the problem is sharpest and we can reach them. [Your request] is not in the first version. Here is what would bring it in.'"
                 }
               ],
-              "goodAnswer": "Five to ten names with a yes from each, one sentence a user would recognise, a range for when it reaches them with what sets the earliest date, and a short list of what is out with reasons. For a market product, you expect to sell to and set up the first users yourself, by hand.",
+              "goodAnswer": "Five to ten names, each with an hour held in their diary to use it with you watching, one sentence a user would recognise, a range for when it reaches them with what sets the earliest date, and a short list of what is out with reasons. For a market product, you expect to sell to and set up the first users yourself, by hand.",
               "example": "Market: 'The three clinics from the trial and two more without a receptionist. A patient who rings during a treatment gets a text and books a slot from it, without the owner ringing back; first visits are still booked by phone. Out: clinics with a front desk (the problem is mild there), payments, reminders. In their hands in ten to fourteen weeks; the privacy review was approved in week three, so the build sets the date.' Internal: 'The two offices with most September starters. A hiring manager sends one request and the starter has laptop, badge and accounts on day one. Out: contractors, leavers, the other offices.'",
               "trap": "Choosing the friendliest people over the ones with the problem, describing features instead of one finished job, or saying 'phase two' to avoid a conversation. People hear 'later' as yes.",
               "answerPrompt": "The first users by name, the one thing they can finish, what we learn, when as a range, and what is out and why",
@@ -2044,7 +2120,7 @@
                 {
                   "kind": "ask",
                   "who": "An engineer or designer",
-                  "text": "Afterwards, to the engineering and design leads: I decide who it is for and what is in or out; you decide how it is built and designed. Where we disagree we talk the same day. What would you change about that split?"
+                  "text": "Afterwards, to the engineering and design leads: we work out the answer together, from what we heard and what you know can be built. Each call still has one name on it: who it is for and what is in or out is mine to settle; how it is built and designed is yours. Where we disagree we talk the same day. What would you change about that split?"
                 }
               ],
               "goodAnswer": "A team member can repeat who it is for and what is out the next day, the sponsor has said in front of the team who decides what, and the open guesses were said aloud, not hidden.",
@@ -2153,7 +2229,7 @@
                 {
                   "kind": "look",
                   "who": "",
-                  "text": "Once a week, put whatever exists in front of one first user, however rough: 'Would this have got you through last Tuesday?'"
+                  "text": "Once a week, put whatever exists in front of one first user, however rough: 'Take last Tuesday. Show me how far this would have got you, and where you would have gone back to the old way.'"
                 },
                 {
                   "kind": "ask",
@@ -2211,15 +2287,35 @@
                   "text": "Show me the last time you used it. What did you do just before and just after? What do you still do the old way?"
                 },
                 {
+                  "kind": "look",
+                  "who": "",
+                  "text": "One check before the call, once the first five to ten have it: who is unlike the first users, and have you watched one of them cope with the problem today? If not, go and watch one, or say in the call that it rests on the first group only."
+                },
+                {
+                  "kind": "decide",
+                  "who": "",
+                  "text": "Before the date, in case the call is carry on, name three things: the next group, by name or by kind; who trains them; and who switches off the old way for them, and on what date. A carry-on that names none of these is the first group again."
+                },
+                {
                   "kind": "decide",
                   "who": "",
                   "text": "On the date, make the call again in the same three words: carry on, change or stop, with what you saw and the weakest point. Take it to the sponsor privately first, as before."
+                },
+                {
+                  "kind": "ask",
+                  "who": "Whoever would sell, set up or support it",
+                  "text": "Before the carry-on call: take the last one we won and set up. Which parts did I do that you could not have done? Could you win the next five without me? Internal product: put the same question to whoever would roll it out to the next five teams, or to your sponsor."
+                },
+                {
+                  "kind": "ask",
+                  "who": "A first user",
+                  "text": "Before the carry-on call: who else has this? Would you introduce me to one of them this week?"
                 }
               ],
-              "goodAnswer": "Two or three plain conditions that two people would agree had or had not happened, a date in the diary, the names of the people you will go and watch, and a second call made on that date.",
-              "example": "'We rethink if the five owners are still ringing missed callers back by hand after four weeks, or if patients ring instead of booking from the text. I sit with three owners in week one and week four. Decision meeting: 14 November.'",
-              "trap": "Counting sign-ups or logins, or building a report. They tell you the door opened, not whether anyone came back. Watching five people tells you more in the first month.",
-              "answerPrompt": "What would make us stop or rethink, who I will go and watch, the date we decide, and what we decided",
+              "goodAnswer": "Two or three plain conditions that two people would agree had or had not happened, a date in the diary, the names of the people you will go and watch, and a second call made on that date. One person unlike the first users has been watched, or the call says it rests on the first group only. On a carry-on: the next group named, who trains them, who switches off the old way and when, and a plain answer on whether anyone but you could win the next five.",
+              "example": "'We rethink if the five owners are still ringing missed callers back by hand after four weeks, or if patients ring instead of booking from the text. I sit with three owners in week one and week four. Decision meeting: 14 November. Unlike the first five: a clinic where practitioners share one diary; watched one in week three. Carry on: next are the clinics without a receptionist in the northern region. The regional account manager sets them up with the support lead, and says she could win them without me once first visits are handled. Each owner picks the day the lunch-time call-back list stops. One owner named two others she trained with.'",
+              "trap": "Counting sign-ups or logins, or building a report. They tell you the door opened, not whether anyone came back. Watching five people tells you more in the first month. And do not say carry on without saying who is next and who can win them when you are not in the room.",
+              "answerPrompt": "What would make us stop or rethink, who I will go and watch, the date we decide, what we decided, and on a carry-on who is next, who trains them and who switches off the old way",
               "feeds": [
                 "b-call",
                 "b-open"
@@ -2443,10 +2539,11 @@
           "id": "cb-sellers",
           "who": "Whoever would sell, set up or support it",
           "why": "Sales, account managers, support, trainers. They know what reaching and serving one customer or team really takes, and whether they would take this on.",
-          "when": "Weeks 2-3 for what it takes; at the call for who supports the first users",
+          "when": "Weeks 2-3 for what it takes; at the call for who supports the first users; at the carry-on decision for whether they could win the next five",
           "itemIds": [
             "B3.3",
-            "B5.3"
+            "B5.3",
+            "B6.3"
           ],
           "listenFor": "'Yes, if it is not ours to set up.' The condition is the finding."
         },
@@ -2463,13 +2560,13 @@
         {
           "id": "cb-firstusers",
           "who": "A first user",
-          "why": "They are who the first version is for. Their yes is to using something rough and telling you what is wrong with it.",
-          "when": "Weeks 4-6, then weekly during the build and in the first weeks of use",
+          "why": "They are who the first version is for. Their yes is a day in the diary to use something rough with you watching, and to tell you what is wrong with it.",
+          "when": "Weeks 4-6, then weekly during the build and in the first weeks of use; at the carry-on decision for who else has this",
           "itemIds": [
             "B5.2",
             "B6.3"
           ],
-          "listenFor": "The one thing missing that would stop them using it next week. Compliments without a 'but' usually mean they will not use it."
+          "listenFor": "A day offered without pressing, and the one thing they needed last time that is not there. Compliments without a 'but' usually mean they will not use it."
         },
         {
           "id": "cb-kickoff",

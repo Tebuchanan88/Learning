@@ -32,12 +32,12 @@ Run: `uv run uvicorn --factory app.main:create_app` (add `--reload` when develop
 
 ## Grounding (`grounding.py`)
 
-- References are strings: `"s<statement id>"` (`statement_ref(12) -> "s12"`) and `"a:<item id>"` (`answer_ref("A1.1") -> "a:A1.1"`). `parse_ref` reads them back.
+- References are strings: `"s<statement id>"` (`statement_ref(12) -> "s12"`), `"a:<item id>"` (`answer_ref("A1.1") -> "a:A1.1"`) and, for a roadmap only, `"d<distillation id>.<n>"` (`direction_ref(3, 2) -> "d3.2"`): the n-th sentence of an adopted direction. `parse_ref` reads them back; `direction_sentence(conn, (id, n))` resolves the last kind.
 - `SourceText(text).locate(quote, within=(start, end))` returns `(start, end)` in the original text or `None`. Whitespace is normalised on both sides; nothing else is. Quotes under 10 characters do not count. `locate_quote(text, quote, within)` is the one-off form. Use it for job 3 too (the quoted span must be in the PM's answer).
 - `SourceText.has_name(name)` (whole words) and `.has_phrase(text)`.
 - `split_chunks(text)`: about 12,000 characters, cut at paragraph boundaries, about 400 characters of overlap.
 - `keep_cited(lines, allowed_refs) -> (kept, removed_count)`: drops any `{text, refs}` line with no reference from `allowed_refs` and strips unknown references from the rest. Pass the set of references that were in the supplied context. Store `removed_count`.
-- `rests_on(conn, refs) -> ["guess" | "told" | "seen" | "document", ...]`: computed from the references, weakest first. The model never chooses this.
+- `rests_on(conn, refs) -> ["guess" | "told" | "seen" | "document" | "direction", ...]`: computed from the references, weakest first. The model never chooses this.
 
 ## Store functions the Claude layer calls
 
@@ -121,7 +121,7 @@ All `POST`; all can answer 503 `no_credentials`, or 502/503 with a `claude_*` co
 - `POST /api/distill/direction`, `POST /api/distill/roadmap`: 201 with a draft. 422 when there is nothing to draft from.
 - `GET /api/distillations?kind=`, `GET /api/distillations/{id}`, `PUT /api/distillations/{id}` `{content}`, `POST /api/distillations/{id}/adopt`.
   - Direction content: `{sections: {value, in_the_way, will_do, will_not_do, change_my_mind: [{text, refs, origin, rests_on, cited}]}, gaps: [{text, item_id, question, link}]}`. `section_names` gives the headings.
-  - Roadmap content: `{horizons: {now, next, later: [{id, title, for_whom, outcome, why: [{text, refs, rests_on, cited}], open_questions: [{item_id, question, link}], origin, rests_on}]}}`.
+  - Roadmap content: `{horizons: {now, next, later: [{id, title, for_whom, outcome, why: [{text, refs, rests_on, cited}], open_questions: [{item_id, question, link}], origin, rests_on, kind, kind_worked, kind_mine}]}, from_direction}`. See "The roadmap and the direction" below.
   - To edit, send the same shape back (extra keys such as `rests_on` and `cited` are ignored; `open_questions` may be ids or the objects). A line whose words changed, or a new line, comes back with `origin: "mine"`. References that do not exist are taken off. A roadmap item with an unknown or missing `id` is new: it gets an `m<n>` id and `origin: "mine"`. Moving an item between horizons or reordering is just sending it in its new place. 409 `adopted` for an adopted version.
   - Adopt: 422 if empty. Adopting a direction writes `workspace.position` as plain text (heading, then that section's lines).
   - `since_adopted`: null when no version of that kind is adopted, else `{adopted_id, adopted_version, adopted_at, sources, statements, answers, any}` from `changes.material_since`.
@@ -191,3 +191,28 @@ Pinned by `tests/test_review_fixes.py` unless said otherwise.
 - `Throttle`: after five wrong passwords from an address each try waits 2, 4, 8 ... 60 seconds. No lockout, and failures elsewhere never refuse another address.
 - The cookie is Secure unless the request is plain http from this machine (`COOKIE_SECURE` overrides). HSTS on https.
 - `DATA_DIR` 0700, database and secret 0600.
+
+## The roadmap and the direction
+
+Pinned by `tests/test_roadmap_direction.py` and `tests/test_ai_validators.py`.
+
+**The adopted direction is sent with a roadmap draft.** `distill.direction_entries` numbers the sentences of the latest adopted direction section by section and gives each a reference, `d<distillation id>.<n>`. `build_context(..., direction, with_direction=True)` lays them out first in the material and adds them to `texts`, so `validate.roadmap` checks a citation of one like any other: a `d` reference that was not sent is taken off, and a reason or item left with none is removed and counted. An adopted version cannot be edited, so the reference stays good. A draft direction is never sent. `shape.cited` resolves a `d` reference to `{type: "direction", version, section, text, adopted_at, link}` and `rests_on` gains the word `direction`. Only a roadmap may cite one: `_real_refs(..., direction=True)`.
+
+**Each item has a kind, worked out by the server.** `validate.item_kind(cites_direction, cited_kinds, said)`:
+
+| The item cites | Kind |
+|---|---|
+| a sentence of the adopted direction | `follows` |
+| a commitment statement and not the direction | `inherited` |
+| neither | `untied` (not yet tied to a direction) |
+| both | what the model called it (`said`), `follows` if it said nothing |
+
+The model returns `kind` (`follows_direction` or `inherited_obligation`) on each item; it is stored as `said` and settles only the last row. On a draft the kind is not stored. `shape_one` works it out from the live citations each time and returns `kind`, `kind_worked` and `kind_mine`. `kind_mine` is where the PM placed the item (sent back in the edit; any of the three, or empty to leave it to the citations). The PM's choice wins, with one exception: on a roadmap whose own `from_direction` is null nothing is `follows`, neither by the PM's placing nor by a citation added later, even if a direction has been adopted since. The page says that roadmap follows from none and to draft a new one. On adoption `distill.adopt` stores each item's kind as `kind_adopted`, and an adopted roadmap reads that, so an item does not change group when a passage it cited is removed (a roadmap adopted before this has none and is still worked out live). The rule looks at an item's own citations only: a direction sentence that itself repeats a commitment still makes an item that cites it `follows`. The kinds note on the page says so; whether such an item should show as inherited is an open question for the owner.
+
+**Which direction a roadmap came from.** The stored content carries `from_direction: {id, version}` or `null`; `apply_edit` keeps it. Read out, it is `{id, version, adopted_at, link, newer}` where `newer` is the direction adopted since, if there is one. There is no migration: a roadmap stored before this has no `from_direction` and no `said`, reads as following from no adopted direction, and its items are `inherited` or `untied` from what they cite.
+
+**Route B before the call.** `distill.GO_CALL = {"B": "B5.1"}`. `before_call(conn, route)` gives that item id while its answer has no text or is set aside (`skipped`). `GET /api/distillations?kind=roadmap` also answers `standing: {direction: {id, version, adopted_at, link} | null, before_call: {item_id, question, link} | null}`. While `before_call` is set, the Roadmap screen opens with a sentence and a link to the move, drafting stays possible, the request to the model says to keep to the first version, and `context_note` says so. Nothing is disabled. Route A has no entry in `GO_CALL`.
+
+**The interface.** `roadmap.js` groups the items of each horizon under "Follows from your direction", "Inherited obligations" and "Not yet tied to a direction" (headings in words, empty groups not shown), says which direction the roadmap was drafted with or that it follows from none, and offers "Which group" on each item of a draft. Up and Down move an item within its group. `parts.refsRow` leads with "Cites ..." in place of "Rests on ...". `distill.DRAFT_RULE` is the sentence on both screens: a draft is Claude's until adopted, adopting is the PM's act (read each sentence against its line and change the words first), and a citation shows where to check. No edit is required: `direction.js` shows `#untouched-note` beside Adopt while every line is still as drafted, and the button stays. `library.privacyLine` sits in the paste form and the upload form.
+
+**The stand-in.** `FakeLLM._roadmap` calls every item `follows_direction` and cites the direction's "What we will do" sentences for items in Next, so the server's decision is what tests and the smoke see.

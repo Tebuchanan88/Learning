@@ -8,18 +8,22 @@
   chosen by the model.
 
 References are short strings: "s<statement id>" (for example "s12") for a
-statement from a source, and "a:<item id>" (for example "a:A1.1") for one of
-the PM's answers.
+statement from a source, "a:<item id>" (for example "a:A1.1") for one of
+the PM's answers, and "d<version row id>.<n>" (for example "d3.2") for the n-th
+sentence of a direction the PM adopted. Only a roadmap cites a direction.
 """
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 
 MIN_QUOTE_CHARS = 10
 CHUNK_TARGET = 12_000
 CHUNK_OVERLAP = 400
-BASIS_ORDER = ["guess", "told", "seen", "document"]
+# The sections of a direction, in the order its sentences are numbered for citing (ai/validate.SECTIONS is this).
+DIRECTION_SECTIONS = ("value", "in_the_way", "will_do", "will_not_do", "change_my_mind")
+BASIS_ORDER = ["guess", "told", "seen", "document", "direction"]
 
 
 def _normalise(text: str) -> tuple[str, list[int]]:
@@ -137,15 +141,41 @@ def answer_ref(item_id: str) -> str:
     return f"a:{item_id}"
 
 
-def parse_ref(ref: str) -> tuple[str, str | int] | None:
-    """('statement', 12) or ('answer', 'A1.1'), or None if it is not a reference."""
+def direction_ref(distillation_id: int, n: int) -> str:
+    """The n-th sentence (from 1, section by section) of one adopted direction."""
+    return f"d{distillation_id}.{n}"
+
+
+def parse_ref(ref: str) -> tuple[str, str | int | tuple[int, int]] | None:
+    """('statement', 12), ('answer', 'A1.1') or ('direction', (3, 2)): the second sentence of
+    the direction stored as version row 3. None if it is not a reference."""
     if not isinstance(ref, str):
         return None
     ref = ref.strip()
     if re.fullmatch(r"s\d{1,12}", ref):
         return "statement", int(ref[1:])
+    match = re.fullmatch(r"d(\d{1,12})\.(\d{1,4})", ref)
+    if match:
+        return "direction", (int(match.group(1)), int(match.group(2)))
     if ref.startswith("a:") and len(ref) > 2:
         return "answer", ref[2:]
+    return None
+
+
+def direction_sentence(conn: sqlite3.Connection, where: tuple[int, int]) -> dict | None:
+    """The sentence a direction reference points at: {distillation_id, version, adopted_at,
+    section, text}. Only an adopted direction can be cited: it is a record and does not change."""
+    row = conn.execute("SELECT id, version, adopted_at, content FROM distillations WHERE id = ? AND kind = 'direction' AND status = 'adopted'",
+                       (where[0],)).fetchone()
+    if not row:
+        return None
+    n = 0
+    sections = json.loads(row["content"]).get("sections", {})
+    for name in DIRECTION_SECTIONS:
+        for line in sections.get(name, []):
+            n += 1
+            if n == where[1]:
+                return {"distillation_id": row["id"], "version": row["version"], "adopted_at": row["adopted_at"], "section": name, "text": line.get("text", "")}
     return None
 
 
@@ -170,7 +200,7 @@ def keep_cited(lines: list[dict], allowed: set[str]) -> tuple[list[dict], int]:
 
 def rests_on(conn: sqlite3.Connection, refs: list[str]) -> list[str]:
     """What a line rests on, from its references: any of guess (the PM's
-    guess), told, seen, document. Ordered weakest first. Unknown references
+    guess), told, seen, document, direction (a sentence of a direction the PM adopted). Ordered weakest first. Unknown references
     count for nothing."""
     found: set[str] = set()
     for ref in refs or []:
@@ -180,6 +210,9 @@ def rests_on(conn: sqlite3.Connection, refs: list[str]) -> list[str]:
         if parsed[0] == "statement":
             if conn.execute("SELECT 1 FROM statements WHERE id = ?", (parsed[1],)).fetchone():
                 found.add("document")
+        elif parsed[0] == "direction":
+            if direction_sentence(conn, parsed[1]):
+                found.add("direction")
         else:
             row = conn.execute("SELECT basis FROM answers WHERE item_id = ? AND trim(text) <> ''", (parsed[1],)).fetchone()
             if row:

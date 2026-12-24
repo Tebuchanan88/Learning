@@ -5,7 +5,7 @@ import { S, itemState, findItem, allItems, claudeReady, claudeMessage } from "./
 
 export const SOURCE_KIND = { strategy: "Strategy document", meeting: "Meeting notes", email: "Email", other: "Other" };
 export const STATEMENT_KINDS = ["fact", "decision", "commitment", "request", "opinion", "risk", "question"];
-const RESTS = { guess: "your guess", told: "what you were told", seen: "what you saw yourself", document: "a document" };
+const RESTS = { guess: "your guess", told: "what you were told", seen: "what you saw yourself", document: "a document", direction: "your adopted direction" };
 
 export const kindTag = kind => h("span", { class: "kind " + kind, text: kind });
 export const sourceLink = s => "#library/" + s.source_id + "/s" + s.id;
@@ -79,7 +79,7 @@ export function quoteCard(s, opts = {}) {
   return card;
 }
 
-/** "Rests on ..." and a chip for each passage or answer a line cites. Selecting a chip shows the words and where they are from. */
+/** "Cites ..." and a chip for each passage, answer or sentence of the adopted direction a line cites. Selecting a chip shows the words and where they are from. */
 export function refsRow(line, opts = {}) {
   const cited = line.cited || [], quotes = line.quotes || [];
   const rests = (line.rests_on || []).map(r => RESTS[r] || r);
@@ -103,16 +103,21 @@ export function refsRow(line, opts = {}) {
     else if (c.type === "answer") chip("Your answer", () => [
       h("p", { class: "small muted", text: c.question }), h("p", { class: "say pre", text: c.text }),
       h("p", { class: "small muted" }, "Your own answer (" + c.basis_text + "). ", h("a", { href: c.link, text: "Open the move" }), ".")]);
+    else if (c.type === "direction") chip("Your direction, version " + c.version, () => [
+      h("p", { class: "say", text: "\u201c" + c.text + "\u201d" }),
+      h("p", { class: "small muted" }, "A sentence of the direction you adopted", fmtDate(c.adopted_at) ? " on " + fmtDate(c.adopted_at) : "", ". ", h("a", { href: c.link, text: "Open that direction" }), ".")]);
     else chips.push(h("span", { class: "ref gone", text: "A passage that has since been removed" }));
   }
   for (const q of quotes) chip(q.source_title + " (not filed)", () => [
     h("p", { class: "say", text: "\u201c" + q.quote + "\u201d" }),
     h("p", { class: "small muted" }, "Found word for word in ", h("a", { href: "#library/" + q.source_id + "/at" + q.start, text: q.source_title }), ". It has not been filed against a question.")]);
-  const lead = rests.length ? "Rests on " + rests.join(" and ") + ":" : (line.origin === "mine" ? "Your own line. It cites nothing in the material." : "Cites nothing in the material.");
+  // "Cites", not "rests on": a citation shows where to check. It does not prove the sentence follows from it.
+  const lead = rests.length ? "Cites " + rests.join(" and ") + ":" : (line.origin === "mine" ? "Your own line. It cites nothing in the material." : "Cites nothing in the material.");
   // opts.shown: the cited words themselves sit under the line, so a sentence that says more than its source is seen beside it.
   const shown = opts.shown ? h("ul", { class: "cited" },
     cited.filter(c => c.type !== "removed").map(c => c.type === "statement"
       ? h("li", {}, "\u201c" + c.quote + "\u201d ", h("span", { class: "muted", text: "(" + [c.speaker, c.source_title, sourceDate(c)].filter(Boolean).join(", ") + ")" }))
+      : c.type === "direction" ? h("li", {}, "\u201c" + c.text + "\u201d ", h("span", { class: "muted", text: "(your adopted direction, version " + c.version + ")" }))
       : h("li", {}, "\u201c" + c.text + "\u201d ", h("span", { class: "muted", text: "(your answer, " + c.basis_text + ")" }))),
     quotes.map(q => h("li", {}, "\u201c" + q.quote + "\u201d ", h("span", { class: "muted", text: "(" + q.source_title + ", not filed)" })))) : null;
   return h("div", { class: "stack tight" }, h("div", { class: "refs" }, h("span", { text: lead }), chips), shown, panel);

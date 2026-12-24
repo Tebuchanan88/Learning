@@ -14,6 +14,9 @@ export function statusWords(s) {
   return `Could not be read in full. ${reason}${s.chunks_done} of ${s.chunks_total} ${plural(s.chunks_total, "part")} ${s.chunks_done === 1 ? "was" : "were"} read; the rest was not.` + dropped;
 }
 
+/** Said beside every place text is loaded: where it goes, and what to take out first. */
+export const privacyLine = () => h("p", { class: "small privacy", text: "What you load is sent to the Claude API when it is read, and is kept there under your Anthropic account\u2019s retention setting. Before you load anything, take out any name a person asked you to keep out." });
+
 export const readLabel = s => s.status === "pending" ? "Read it" : s.status === "failed" ? "Try again" : "Read it again";
 export const LONG_PARTS = 20;   // more parts than this are not read without a yes (the server asks too)
 
@@ -113,7 +116,7 @@ export async function viewLibrary(ctx) {
   } },
     field("The text of a document, your meeting notes or an email", text),
     h("div", { class: "inline-fields" }, field("What it is", kind), field("Who wrote or said it", author), field("When", date)),
-    field("Title", title), pasteErr, h("div", { class: "row" }, pasteBtn));
+    field("Title", title), privacyLine(), pasteErr, h("div", { class: "row" }, pasteBtn));
 
   // ---- upload ----
   const files = h("input", { type: "file", multiple: true, name: "files", accept: ".txt,.md,.vtt,.srt,.eml,.pdf,.docx" });
@@ -136,7 +139,7 @@ export async function viewLibrary(ctx) {
     }, upErr);
   } },
     field("Files", files, "Text, Markdown, transcripts (.vtt, .srt), emails (.eml), PDF and Word (.docx). Up to 20 MB each, and up to four million characters of text in one. Only the text is kept, never the file."),
-    field("What they are", upKind), upErr, h("div", { class: "row" }, upBtn));
+    field("What they are", upKind), privacyLine(), upErr, h("div", { class: "row" }, upBtn));
 
   draw(); poll();
   return [

@@ -7,9 +7,9 @@ import { S, claudeReady } from "../state.js";
 import { claudeNote, provenance } from "../parts.js";
 
 export async function loadVersions(kind, arg) {
-  const { distillations } = await get("/distillations?kind=" + kind);
+  const { distillations, standing } = await get("/distillations?kind=" + kind);
   const current = distillations.find(d => String(d.id) === String(arg)) || distillations[0] || null;
-  return { versions: distillations, current };
+  return { versions: distillations, current, standing: standing || null };
 }
 
 /** Save the whole content of a draft. `content()` returns what to send; `after(saved)` gets the stored version back. */
@@ -52,7 +52,8 @@ export function sinceAdopted(d, kind) {
     d.status === "adopted" ? h("p", { class: "small", text: `This ${kind} was adopted before that. Draft a new one to take it in.` }) : null);
 }
 
-export function adoptControls(d, kind, ctx, label, note) {
+/** `extra` is a node shown above the button: on Direction, a sentence while no word of the draft has been changed. */
+export function adoptControls(d, kind, ctx, label, note, extra) {
   if (d.status === "adopted") return h("p", { class: "small muted", id: "adopted-note", text: `Adopted on ${fmtDate(d.adopted_at)}. It is a record now and cannot be edited. Draft a new one to change it.` });
   const err = errorLine();
   const btn = h("button", { class: "btn primary", type: "button", id: "adopt-btn", text: label });
@@ -64,7 +65,10 @@ export function adoptControls(d, kind, ctx, label, note) {
   }, err));
   const replaces = d.replaces_position ? h("p", { class: "warnbox", id: "replaces-note", text: "This replaces what you wrote under \u201cWhere you stand\u201d on Today: \u201c" +
     (d.replaces_position.length > 220 ? d.replaces_position.slice(0, 219) + "…" : d.replaces_position) + "\u201d Your words are kept there under \u201cEarlier versions of where you stood\u201d." }) : null;
-  return h("div", { class: "stack" }, replaces, h("div", { class: "row" }, btn), h("p", { class: "small muted", text: note }), err);
+  return h("div", { class: "stack" }, replaces, extra || null, h("div", { class: "row" }, btn), h("p", { class: "small muted", text: note }), err);
 }
+
+/** Said on both screens: whose a draft is, and what a citation does and does not show. */
+export const DRAFT_RULE = "A draft is Claude\u2019s until you adopt it. Adopting is your act: read each sentence against the line it cites and change the words first. Each citation shows where to check. It does not prove the sentence follows from it.";
 
 export const draftNotes = (d, what) => h("div", { class: "stack tight", id: "draft-notes" }, provenance(d.removed_count, d.context_note, what));

@@ -8,10 +8,12 @@ It is not a dashboard. There are no scores or totals. The home screen says, in s
 
 ## The rules it keeps
 
-- You write the answers, positions and decisions. Claude reads, quotes, questions and drafts from your material.
+- You write the answers and take the decisions. Claude reads, quotes, questions and drafts from your material. A drafted direction or roadmap is Claude's until you adopt it. Adopting is your act: read each sentence against the line it cites and change the words first. The app does not make you change a word; on Direction it says so when you have not.
 - Every line taken from a source is an exact piece of that source's text. The server checks, drops anything that is not, and shows how many it dropped.
-- Every sentence in an answer, a direction or a roadmap cites a line from your material or one of your own answers. The server removes sentences that do not and shows how many it removed.
-- What a line rests on (your guess, told, seen, from a document) is worked out by the server from its citations, never chosen by the model.
+- Every sentence in an answer or a direction, and every reason in a roadmap, cites a line from your material or one of your own answers. A roadmap reason may also cite a sentence of the direction you adopted. The server removes those that cite nothing and shows how many it removed.
+- Each citation shows where to check. It does not prove the sentence follows from it: the server checks that the cited line exists, not that it supports what was written.
+- What a line cites (your guess, told, seen, a document, your adopted direction) is worked out by the server from its citations, never chosen by the model. So is whether a roadmap item follows from your direction, is an inherited obligation, or is not yet tied to a direction.
+- A roadmap follows from the direction you adopted. With no adopted direction it is still drafted, and the page says it follows from none. On the new-product starting line the page says there is nothing to schedule until the go, change or stop call, and Claude is asked to keep a draft made before then to the first version.
 - Failures are said plainly: what was read, what was not, what was left out of a request because it was too much.
 
 ## Run it on your own machine
@@ -65,7 +67,7 @@ docker run -p 8000:8000 -v starting-line-data:/data \
 ## Your data and privacy
 
 - **Where it lives.** One SQLite file, `DATA_DIR/starting-line.db`. Uploaded files are not kept; only their text and file name are.
-- **What goes to Claude.** The text of a source when you ask for it to be read; the passages and answers a question, a disagreement check or a draft is built from; and, for a request for someone's time, their role, their name and your product sentence. All of it goes to the Claude API under your Anthropic account and its retention terms. Nothing else leaves the machine, apart from the two typefaces fetched from Google Fonts by your browser.
+- **What goes to Claude.** The text of a source when you ask for it to be read; the passages and answers a question, a disagreement check or a draft is built from; the direction you adopted, when a roadmap is drafted; and, for a request for someone's time, their role, their name and your product sentence. All of it goes to the Claude API and is kept there under your Anthropic account's retention setting. Before you load notes, take out any name a person asked you to keep out. The library says this beside the paste and upload boxes. Nothing else leaves the machine, apart from the two typefaces fetched from Google Fonts by your browser.
 - **Take a copy.** Settings, "Download everything as one file", or `GET /api/export`: one JSON file with everything.
 - **Delete it.** Settings, "Delete everything" (you type your product sentence to confirm), or "Remove this source" for one document. The rows are deleted, deleted pages are overwritten, and the database file is rebuilt and its write-ahead log emptied, so the text is no longer in the file. Copies you made yourself (exports, backups of the volume) are not touched. Removing the `DATA_DIR` folder removes the file itself.
 - **Who can read the file.** `DATA_DIR` is set to be readable by the account that runs the app only (directory 0700, files 0600).

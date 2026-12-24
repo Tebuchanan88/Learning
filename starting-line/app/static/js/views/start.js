@@ -31,7 +31,7 @@ export function viewStart(ctx) {
     err,
     h("div", { class: "row" }, submit, isSetup ? h("a", { class: "btn", href: "#today", text: "Cancel" }) : null),
     isSetup && ws.route ? h("p", { class: "small muted", text: "Changing your starting line keeps everything you wrote. Answers belong to the questions of the route they were written on. Lines from your documents stay filed against the old route\u2019s questions: read a source again in the library to file it against the new ones." }) : null,
-    h("p", { class: "small muted", text: "This workspace is yours alone. What you write stays on the machine that runs Starting Line; documents you ask it to read are sent to Claude." }));
+    h("p", { class: "small muted", text: "This workspace is yours alone. What you write is kept on the machine that runs Starting Line. Documents you ask it to read, and the answers a question or a draft is built from, are sent to the Claude API and kept there under your Anthropic account\u2019s retention setting." }));
 
   function choose(id) {
     pick = id;
